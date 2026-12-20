@@ -73,6 +73,6 @@ fi
 echo "==> Packaging ${OUT_IMAGE}..."
 ARCH="$ARCH" "$TOOL" "$APPDIR" "$OUT_IMAGE"
 chmod +x "$OUT_IMAGE"
-sha256sum "$OUT_IMAGE" > "${OUT_IMAGE}.sha256"
+(cd "$DIST_DIR" && sha256sum "$(basename "$OUT_IMAGE")" > "$(basename "$OUT_IMAGE").sha256")
 
 echo "==> Done: ${OUT_IMAGE}"

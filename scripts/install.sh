@@ -102,7 +102,8 @@ else
   if [ -n "$SHA_URL" ]; then
     echo "==> Verifying SHA-256 checksum..."
     curl -fsSL "$SHA_URL" -o "$TMP_DIR/${FILENAME}.sha256"
-    (cd "$TMP_DIR" && sha256sum -c "${FILENAME}.sha256")
+    EXPECTED_SHA="$(awk '{print $1}' "$TMP_DIR/${FILENAME}.sha256")"
+    (cd "$TMP_DIR" && printf '%s  %s\n' "$EXPECTED_SHA" "$FILENAME" | sha256sum -c -)
   fi
 
   mkdir -p "$OPT_DIR"
