@@ -5,19 +5,61 @@
   <project_license>MIT</project_license>
   <name>Periscope</name>
   <summary>Mirror and control Android devices natively in GNOME</summary>
+  <developer id="io.github.thedreamty">
+    <name>Dreamty</name>
+  </developer>
   <description>
     <p>
       Periscope is a native GTK4 and Libadwaita Android screen mirroring and
       control application written in Rust. Instead of spawning a separate SDL
-      window, it communicates directly with scrcpy-server and renders the video
-      stream inside the GNOME window using GStreamer.
+      window, it talks directly to scrcpy-server v5.1 and renders the stream
+      inside the GNOME window using GStreamer with PipeWire audio forwarding.
     </p>
+    <ul>
+      <li>Embedded video stage supporting H.264, H.265, AV1, VP8, and VP9</li>
+      <li>Screen recording to MP4 or MKV with Opus audio and live timer</li>
+      <li>USB, adb tcpip Wi-Fi, and Android 11+ QR pairing with auto-connect</li>
+      <li>Drag-and-drop APK install and file transfer</li>
+      <li>Per-device profiles, battery badges, and virtual display support</li>
+    </ul>
   </description>
   <launchable type="desktop-id">io.github.thedreamty.Periscope.desktop</launchable>
+  <branding>
+    <color type="primary" scheme_preference="light">#3584e4</color>
+    <color type="primary" scheme_preference="dark">#1a5fb4</color>
+  </branding>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Connected USB and Wi-Fi devices with quick presets</caption>
+      <image>https://raw.githubusercontent.com/thedreamty/periscope/5753ced/docs/screenshots/devices.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Embedded mirroring view with bottom toolbar and recording timer</caption>
+      <image>https://raw.githubusercontent.com/thedreamty/periscope/5753ced/docs/screenshots/session.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Android 11+ wireless debugging QR pairing dialog</caption>
+      <image>https://raw.githubusercontent.com/thedreamty/periscope/5753ced/docs/screenshots/wireless-qr.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Preferences and per-device streaming profiles</caption>
+      <image>https://raw.githubusercontent.com/thedreamty/periscope/5753ced/docs/screenshots/preferences.png</image>
+    </screenshot>
+  </screenshots>
+  <recommends>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </recommends>
   <url type="homepage">https://github.com/thedreamty/periscope</url>
   <url type="bugtracker">https://github.com/thedreamty/periscope/issues</url>
+  <url type="vcs-browser">https://github.com/thedreamty/periscope</url>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.1.0" date="2026-12-20"/>
+    <release version="0.1.0" date="2026-12-20">
+      <url type="details">https://github.com/thedreamty/periscope/releases/tag/v0.1.0</url>
+      <description>
+        <p>Initial release with embedded GStreamer video, PipeWire audio, A/V recording, QR pairing, per-device profiles, virtual display, and English/Russian UI.</p>
+      </description>
+    </release>
   </releases>
 </component>

@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::i18n::{self, Language};
 
 const DEFAULT_SERVER_PATHS: &[&str] = &[
+    "/app/share/scrcpy/scrcpy-server",
     "/usr/share/scrcpy/scrcpy-server",
     "/usr/local/share/scrcpy/scrcpy-server",
     "/opt/scrcpy/scrcpy-server",

@@ -1,6 +1,6 @@
 id: io.github.thedreamty.Periscope
 runtime: org.gnome.Platform
-runtime-version: '47'
+runtime-version: '50'
 sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
@@ -26,8 +26,20 @@ modules:
     buildsystem: meson
     sources:
       - type: git
-        url: https://gitlab.gnome.org/jwestman/blueprint-compiler.git
-        tag: v0.16.0
+        url: https://gitlab.gnome.org/GNOME/blueprint-compiler.git
+        tag: v0.22.2
+
+  - name: android-platform-tools
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 adb /app/bin/adb
+    sources:
+      - type: archive
+        url: https://dl.google.com/android/repository/platform-tools_r37.0.4-linux.zip
+        sha256: dc3b78d8707b2163a510bc6a4715315e7735df71282d5112544fceeb96ad9ec8
+        strip-components: 1
+        only-arches:
+          - x86_64
 
   - name: scrcpy-server
     buildsystem: simple
@@ -41,13 +53,14 @@ modules:
   - name: periscope
     buildsystem: simple
     build-commands:
-      - cargo --offline fetch --manifest-path Cargo.toml --verbose
       - cargo --offline build --release --bin periscope
       - install -Dm755 target/release/periscope /app/bin/periscope
       - install -Dm644 crates/app/data/io.github.thedreamty.Periscope.desktop.in /app/share/applications/io.github.thedreamty.Periscope.desktop
       - install -Dm644 crates/app/data/io.github.thedreamty.Periscope.svg /app/share/icons/hicolor/scalable/apps/io.github.thedreamty.Periscope.svg
       - install -Dm644 crates/app/data/io.github.thedreamty.Periscope.metainfo.xml /app/share/metainfo/io.github.thedreamty.Periscope.metainfo.xml
     sources:
-      - type: dir
-        path: ../..
+      - type: git
+        url: https://github.com/thedreamty/periscope.git
+        tag: v0.1.0
+        commit: 5753cedc7a4fbaaef12dc17b537ba4beec8600d8
       - cargo-sources.json
