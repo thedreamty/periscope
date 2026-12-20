@@ -1,0 +1,107 @@
+using Gtk 4.0;
+using Adw 1;
+
+Adw.PreferencesDialog preferences_dialog {
+  title: "Preferences";
+
+  Adw.PreferencesPage {
+    title: "Streaming";
+    icon-name: "video-display-symbolic";
+
+    Adw.PreferencesGroup {
+      title: "Video";
+
+      Adw.ComboRow video_codec_row {
+        title: "Video Codec";
+        subtitle: "Codec used to stream from the device";
+        model: StringList {
+          strings ["H.264", "H.265 (HEVC)", "AV1", "VP8", "VP9"]
+        };
+      }
+
+      Adw.SpinRow max_size_row {
+        title: "Max Resolution";
+        subtitle: "Longest side in pixels (0 = native)";
+        adjustment: Adjustment {
+          lower: 0;
+          upper: 4096;
+          step-increment: 160;
+          page-increment: 320;
+          value: 1600;
+        };
+      }
+
+      Adw.SpinRow bitrate_row {
+        title: "Video Bitrate (Mbps)";
+        subtitle: "Higher gives sharper video at the cost of bandwidth";
+        adjustment: Adjustment {
+          lower: 1;
+          upper: 50;
+          step-increment: 1;
+          page-increment: 4;
+          value: 8;
+        };
+      }
+
+      Adw.SpinRow max_fps_row {
+        title: "Max Frame Rate";
+        subtitle: "Maximum frames per second (0 = unlimited)";
+        adjustment: Adjustment {
+          lower: 0;
+          upper: 144;
+          step-increment: 15;
+          page-increment: 30;
+          value: 60;
+        };
+      }
+    }
+
+    Adw.PreferencesGroup {
+      title: "Audio & Control";
+
+      Adw.SwitchRow audio_row {
+        title: "Forward Audio";
+        subtitle: "Stream device audio via Opus (Android 11+)";
+        active: true;
+      }
+
+      Adw.SwitchRow turn_screen_off_row {
+        title: "Turn Screen Off";
+        subtitle: "Power off the physical screen when a session starts";
+      }
+
+      Adw.SwitchRow stay_awake_row {
+        title: "Stay Awake";
+        subtitle: "Keep the device awake while plugged in";
+      }
+
+      Adw.SwitchRow show_touches_row {
+        title: "Show Touches";
+        subtitle: "Visualize physical taps on the Android screen";
+      }
+
+      Adw.SwitchRow clipboard_autosync_row {
+        title: "Clipboard Auto-Sync";
+        subtitle: "Synchronize clipboard changes automatically";
+        active: true;
+      }
+
+      Adw.SwitchRow power_off_on_close_row {
+        title: "Lock on Disconnect";
+        subtitle: "Turn off the device screen when closing the session";
+      }
+    }
+
+    Adw.PreferencesGroup {
+      title: "Paths";
+
+      Adw.EntryRow server_path_row {
+        title: "scrcpy-server path";
+      }
+
+      Adw.EntryRow adb_path_row {
+        title: "adb executable";
+      }
+    }
+  }
+}

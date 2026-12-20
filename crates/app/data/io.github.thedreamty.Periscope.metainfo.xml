@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.thedreamty.Periscope</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Periscope</name>
+  <summary>Mirror and control Android devices natively in GNOME</summary>
+  <description>
+    <p>
+      Periscope is a native GTK4 and Libadwaita Android screen mirroring and
+      control application written in Rust. Instead of spawning a separate SDL
+      window, it communicates directly with scrcpy-server and renders the video
+      stream inside the GNOME window using GStreamer.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.thedreamty.Periscope.desktop</launchable>
+  <url type="homepage">https://github.com/thedreamty/periscope</url>
+  <url type="bugtracker">https://github.com/thedreamty/periscope/issues</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-20"/>
+  </releases>
+</component>

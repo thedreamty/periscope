@@ -1,0 +1,113 @@
+using Gtk 4.0;
+using Adw 1;
+
+menu primary_menu {
+  section {
+    item {
+      label: "_Preferences";
+      action: "win.preferences";
+    }
+    item {
+      label: "_About Periscope";
+      action: "win.about";
+    }
+  }
+}
+
+Adw.ToolbarView devices_view {
+  [top]
+  Adw.HeaderBar {
+    title-widget: Adw.WindowTitle {
+      title: "Periscope";
+      subtitle: "Android Screen Mirroring";
+    };
+
+    [start]
+    Button wireless_button {
+      icon-name: "network-wireless-symbolic";
+      tooltip-text: "Connect wirelessly";
+    }
+
+    [start]
+    Button refresh_button {
+      icon-name: "view-refresh-symbolic";
+      tooltip-text: "Refresh devices";
+    }
+
+    [end]
+    MenuButton {
+      icon-name: "open-menu-symbolic";
+      tooltip-text: "Main menu";
+      menu-model: primary_menu;
+    }
+  }
+
+  content: ScrolledWindow {
+    hscrollbar-policy: never;
+
+    child: Adw.Clamp {
+      maximum-size: 680;
+      margin-top: 18;
+      margin-bottom: 24;
+      margin-start: 16;
+      margin-end: 16;
+
+      child: Box {
+        orientation: vertical;
+        spacing: 24;
+
+        Adw.PreferencesGroup {
+          title: "Quick Presets";
+          description: "Choose a profile before starting a mirroring session";
+
+          FlowBox presets_box {
+            selection-mode: none;
+            column-spacing: 8;
+            row-spacing: 8;
+            max-children-per-line: 5;
+            min-children-per-line: 2;
+            homogeneous: false;
+          }
+        }
+
+        Adw.PreferencesGroup devices_group {
+          title: "Devices";
+          description: "USB and wireless Android devices detected via ADB";
+
+          [header-suffix]
+          Label device_count_label {
+            styles ["dim-label", "caption"]
+          }
+
+          ListBox devices_list {
+            selection-mode: none;
+            styles ["boxed-list"]
+          }
+        }
+
+        Adw.StatusPage empty_status {
+          visible: false;
+          icon-name: "phone-symbolic";
+          title: "No Devices Found";
+          description: "Connect your Android phone via USB with USB Debugging enabled, or pair over Wi-Fi.";
+
+          child: Box {
+            orientation: horizontal;
+            halign: center;
+            spacing: 12;
+
+            Button empty_wireless_button {
+              label: "Connect Wirelessly";
+              styles ["pill", "suggested-action"]
+            }
+
+            Button empty_refresh_button {
+              label: "Refresh";
+              styles ["pill"]
+            }
+          };
+        }
+      };
+    };
+  };
+}

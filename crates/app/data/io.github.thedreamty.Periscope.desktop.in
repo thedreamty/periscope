@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Periscope
+Comment=Native GNOME Android screen mirroring and control
+Exec=periscope
+Icon=io.github.thedreamty.Periscope
+Terminal=false
+Type=Application
+Categories=Utility;GTK;
+Keywords=android;scrcpy;mirror;adb;phone;screen;
+StartupNotify=true

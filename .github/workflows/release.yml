@@ -1,0 +1,74 @@
+name: Release AppImage
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-appimage:
+    name: Build x86_64 AppImage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build and runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config curl file fuse libfuse2t64 \
+            libgtk-4-dev libadwaita-1-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            blueprint-compiler libglib2.0-dev-bin adb \
+            || sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config curl file \
+            libgtk-4-dev libadwaita-1-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            libglib2.0-dev-bin adb
+
+      - name: Ensure blueprint-compiler is available
+        run: |
+          if ! command -v blueprint-compiler >/dev/null 2>&1; then
+            sudo apt-get install -y --no-install-recommends python3-pip
+            pip3 install --break-system-packages blueprint-compiler || true
+          fi
+          blueprint-compiler --version
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Download appimagetool
+        run: |
+          curl -fsSL \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage \
+            -o /tmp/appimagetool
+          chmod +x /tmp/appimagetool
+
+      - name: Build AppImage
+        env:
+          APPIMAGETOOL: /tmp/appimagetool
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          chmod +x packaging/appimage/build-appimage.sh packaging/appimage/AppRun
+          ./packaging/appimage/build-appimage.sh
+
+      - name: Upload AppImage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: periscope-appimage-x86_64
+          path: |
+            dist/*.AppImage
+            dist/*.sha256
+
+      - name: Attach to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/*.AppImage
+            dist/*.sha256

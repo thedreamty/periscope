@@ -1,0 +1,124 @@
+use crate::{AudioCodec, VideoCodec, SCRCPY_SERVER_VERSION};
+
+/// Source video stream captured by `scrcpy-server`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VideoSource {
+    Display,
+    Camera,
+}
+
+impl VideoSource {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Display => "display",
+            Self::Camera => "camera",
+        }
+    }
+}
+
+/// Launch options encoded as `key=value` arguments for `com.genymobile.scrcpy.Server`.
+#[derive(Debug, Clone)]
+pub struct ServerOptions {
+    pub scid: u32,
+    pub video: bool,
+    pub audio: bool,
+    pub control: bool,
+    pub video_codec: VideoCodec,
+    pub audio_codec: AudioCodec,
+    pub video_source: VideoSource,
+    pub max_size: u32,
+    pub video_bit_rate: u32,
+    pub max_fps: u32,
+    pub stay_awake: bool,
+    pub show_touches: bool,
+    pub power_off_on_close: bool,
+    pub clipboard_autosync: bool,
+    pub tunnel_forward: bool,
+}
+
+impl Default for ServerOptions {
+    fn default() -> Self {
+        Self {
+            scid: 0x1234_5678,
+            video: true,
+            audio: true,
+            control: true,
+            video_codec: VideoCodec::H264,
+            audio_codec: AudioCodec::Opus,
+            video_source: VideoSource::Display,
+            max_size: 1600,
+            video_bit_rate: 8_000_000,
+            max_fps: 60,
+            stay_awake: false,
+            show_touches: false,
+            power_off_on_close: false,
+            clipboard_autosync: true,
+            tunnel_forward: true,
+        }
+    }
+}
+
+impl ServerOptions {
+    /// Abstract Unix socket name created by `scrcpy-server` on the Android device.
+    pub fn socket_name(&self) -> String {
+        format!("scrcpy_{:08x}", self.scid & 0x7FFF_FFFF)
+    }
+
+    /// Build the command-line arguments passed after `app_process / com.genymobile.scrcpy.Server`.
+    pub fn to_server_args(&self) -> Vec<String> {
+        let mut args = vec![
+            SCRCPY_SERVER_VERSION.to_string(),
+            format!("scid={:08x}", self.scid & 0x7FFF_FFFF),
+            "log_level=info".to_string(),
+            format!("video={}", self.video),
+            format!("audio={}", self.audio),
+            format!("control={}", self.control),
+            format!("video_codec={}", self.video_codec.as_str()),
+            format!("audio_codec={}", self.audio_codec.as_str()),
+            format!("video_source={}", self.video_source.as_str()),
+            format!("tunnel_forward={}", self.tunnel_forward),
+            "send_device_meta=true".to_string(),
+            "send_frame_meta=true".to_string(),
+            "send_stream_meta=true".to_string(),
+            "send_dummy_byte=true".to_string(),
+            format!("clipboard_autosync={}", self.clipboard_autosync),
+            format!("stay_awake={}", self.stay_awake),
+            format!("show_touches={}", self.show_touches),
+            format!("power_off_on_close={}", self.power_off_on_close),
+        ];
+
+        if self.max_size > 0 {
+            args.push(format!("max_size={}", self.max_size));
+        }
+        if self.video_bit_rate > 0 {
+            args.push(format!("video_bit_rate={}", self.video_bit_rate));
+        }
+        if self.max_fps > 0 {
+            args.push(format!("max_fps={}", self.max_fps));
+        }
+
+        args
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encodes_scid_and_version_first() {
+        let opts = ServerOptions {
+            scid: 0xABCD_1234,
+            max_size: 1280,
+            max_fps: 30,
+            ..Default::default()
+        };
+        let args = opts.to_server_args();
+        assert_eq!(args[0], SCRCPY_SERVER_VERSION);
+        assert_eq!(args[1], "scid=2bcd1234");
+        assert!(args.contains(&"send_stream_meta=true".to_string()));
+        assert!(args.contains(&"max_size=1280".to_string()));
+        assert!(args.contains(&"max_fps=30".to_string()));
+        assert_eq!(opts.socket_name(), "scrcpy_2bcd1234");
+    }
+}

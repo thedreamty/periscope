@@ -1,0 +1,62 @@
+using Gtk 4.0;
+using Adw 1;
+
+Adw.Dialog wireless_dialog {
+  title: "Wireless Connection";
+  content-width: 420;
+
+  child: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {}
+
+    content: Adw.PreferencesPage {
+      Adw.PreferencesGroup {
+        title: "Connect";
+        description: "Connect to a device already listening on TCP/IP or paired for Wireless Debugging";
+
+        Adw.EntryRow connect_address_row {
+          title: "IP address and port";
+          text: "";
+          input-purpose: free_form;
+        }
+
+        Adw.ActionRow {
+          title: "Connect to device";
+
+          [suffix]
+          Button connect_button {
+            label: "Connect";
+            valign: center;
+            styles ["suggested-action"]
+          }
+        }
+      }
+
+      Adw.PreferencesGroup {
+        title: "Pair (Android 11+)";
+        description: "Open Developer Options → Wireless Debugging → Pair device with pairing code";
+
+        Adw.EntryRow pair_address_row {
+          title: "Pairing IP address and port";
+          text: "";
+        }
+
+        Adw.EntryRow pair_code_row {
+          title: "6-digit pairing code";
+          text: "";
+          input-purpose: digits;
+        }
+
+        Adw.ActionRow {
+          title: "Pair with device";
+
+          [suffix]
+          Button pair_button {
+            label: "Pair";
+            valign: center;
+          }
+        }
+      }
+    };
+  };
+}

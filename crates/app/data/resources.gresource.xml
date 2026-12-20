@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/io/github/thedreamty/Periscope">
+    <file compressed="true" preprocess="xml-stripblanks">ui/window.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/devices_view.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/session_view.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/wireless_dialog.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/preferences_dialog.ui</file>
+    <file compressed="true">style.css</file>
+  </gresource>
+  <gresource prefix="/io/github/thedreamty/Periscope/icons/scalable/apps">
+    <file alias="io.github.thedreamty.Periscope.svg">io.github.thedreamty.Periscope.svg</file>
+  </gresource>
+</gresources>

@@ -1,0 +1,8 @@
+/target
+/builddir
+/dist
+*.AppImage
+*.rs.bk
+*.swp
+.DS_Store
+.env

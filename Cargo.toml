@@ -1,0 +1,30 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/scrcpy-proto",
+    "crates/adb",
+    "crates/app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Dreamty"]
+repository = "https://github.com/thedreamty/periscope"
+
+[workspace.dependencies]
+async-channel = "2.5"
+gstreamer = "0.25"
+gstreamer-app = "0.25"
+gtk4 = { version = "0.11", features = ["v4_14"] }
+libadwaita = { version = "0.9", features = ["v1_5"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "process", "sync", "time", "macros"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+periscope-adb = { path = "crates/adb" }
+periscope-scrcpy-proto = { path = "crates/scrcpy-proto" }

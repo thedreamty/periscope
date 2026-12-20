@@ -1,0 +1,16 @@
+using Gtk 4.0;
+using Adw 1;
+
+Adw.ApplicationWindow window {
+  title: "Periscope";
+  default-width: 780;
+  default-height: 680;
+  width-request: 380;
+  height-request: 520;
+
+  content: Adw.ToastOverlay toast_overlay {
+    child: Adw.ViewStack view_stack {
+      enable-transitions: true;
+    };
+  };
+}

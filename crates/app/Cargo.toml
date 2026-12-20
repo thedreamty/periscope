@@ -1,0 +1,27 @@
+[package]
+name = "periscope"
+description = "Native GNOME Android screen mirroring and control powered by scrcpy-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "periscope"
+path = "src/main.rs"
+
+[dependencies]
+async-channel.workspace = true
+gstreamer.workspace = true
+gstreamer-app.workspace = true
+gtk4.workspace = true
+libadwaita.workspace = true
+periscope-adb.workspace = true
+periscope-scrcpy-proto.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

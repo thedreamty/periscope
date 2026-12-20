@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3584e4"/>
+      <stop offset="100%" stop-color="#1a5fb4"/>
+    </linearGradient>
+    <linearGradient id="tube" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f6f5f4"/>
+      <stop offset="50%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#deddda"/>
+    </linearGradient>
+    <linearGradient id="lens" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#57e389"/>
+      <stop offset="55%" stop-color="#2ec27e"/>
+      <stop offset="100%" stop-color="#1c71d8"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="104" height="104" rx="26" fill="url(#bg)"/>
+  <rect x="12" y="12" width="104" height="104" rx="26" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="2"/>
+  <!-- Periscope base & shaft -->
+  <rect x="44" y="64" width="24" height="40" rx="8" fill="url(#tube)"/>
+  <rect x="44" y="34" width="24" height="44" rx="8" fill="url(#tube)"/>
+  <!-- Periscope upper housing pointing right -->
+  <rect x="44" y="28" width="44" height="26" rx="10" fill="url(#tube)"/>
+  <!-- Lens bezel -->
+  <circle cx="84" cy="41" r="14" fill="#241f31"/>
+  <circle cx="84" cy="41" r="10" fill="url(#lens)"/>
+  <!-- Lens specular highlight -->
+  <circle cx="80" cy="37" r="3.2" fill="#ffffff" fill-opacity="0.85"/>
+  <!-- Base collar -->
+  <rect x="38" y="96" width="36" height="8" rx="4" fill="#deddda"/>
+</svg>
