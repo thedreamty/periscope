@@ -162,10 +162,6 @@ cargo run --release
 curl -fsSL https://raw.githubusercontent.com/thedreamty/periscope/main/scripts/uninstall.sh | bash
 ```
 
-### Вариант 3: Flatpak
-
-Манифест лежит в [`packaging/flatpak/io.github.thedreamty.Periscope.yml`](packaging/flatpak/io.github.thedreamty.Periscope.yml). Перед офлайн-сборкой сгенерируйте `cargo-sources.json` через `flatpak-cargo-generator`.
-
 ## Первое подключение
 
 ### По USB
@@ -212,8 +208,7 @@ periscope/
 │   └── app/              # GTK4 + Libadwaita UI, GStreamer видео/аудио/запись, QR, обновления
 ├── docs/screenshots/     # Скриншоты для README
 ├── packaging/
-│   ├── appimage/         # Скрипт сборки AppImage и AppRun
-│   └── flatpak/          # Flatpak-манифест
+│   └── appimage/         # Скрипт сборки AppImage и AppRun
 └── .github/workflows/    # CI и автосборка AppImage при релизах
 ```
 
@@ -361,10 +356,6 @@ cargo run --release
 curl -fsSL https://raw.githubusercontent.com/thedreamty/periscope/main/scripts/uninstall.sh | bash
 ```
 
-### Option 3: Flatpak
-
-A manifest is available at [`packaging/flatpak/io.github.thedreamty.Periscope.yml`](packaging/flatpak/io.github.thedreamty.Periscope.yml). Generate `cargo-sources.json` via `flatpak-cargo-generator` before offline builds.
-
 ## First Connection
 
 ### USB
@@ -411,8 +402,7 @@ periscope/
 │   └── app/              # GTK4 + Libadwaita UI, GStreamer playback/recording, QR, updater
 ├── docs/screenshots/     # Screenshots used in README
 ├── packaging/
-│   ├── appimage/         # AppRun entrypoint and AppImage packaging script
-│   └── flatpak/          # GNOME Flatpak manifest
+│   └── appimage/         # AppRun entrypoint and AppImage packaging script
 └── .github/workflows/    # CI tests/clippy + automated AppImage release workflow
 ```
 
