@@ -61,6 +61,6 @@ modules:
     sources:
       - type: git
         url: https://github.com/thedreamty/periscope.git
-        tag: v0.1.0
-        commit: 5753cedc7a4fbaaef12dc17b537ba4beec8600d8
+        tag: v0.1.1
+        commit: fbe3078a9bd69d931fc8136f0fe3bc807db6ecd3
       - cargo-sources.json
