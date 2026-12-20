@@ -11,4 +11,7 @@
   <gresource prefix="/io/github/thedreamty/Periscope/icons/scalable/apps">
     <file alias="io.github.thedreamty.Periscope.svg">io.github.thedreamty.Periscope.svg</file>
   </gresource>
+  <gresource prefix="/io/github/thedreamty/Periscope/icons/scalable/actions">
+    <file alias="github-symbolic.svg">github-symbolic.svg</file>
+  </gresource>
 </gresources>

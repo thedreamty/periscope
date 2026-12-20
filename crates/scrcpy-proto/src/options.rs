@@ -7,6 +7,32 @@ pub enum VideoSource {
     Camera,
 }
 
+/// Audio capture source for `scrcpy-server`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AudioSource {
+    /// Device output captured exclusively to the PC (default).
+    #[default]
+    Output,
+    /// Playback captured while also keeping audio playing on the phone (`audio_dup=true`, Android 13+).
+    PlaybackDup,
+    /// Phone microphone input.
+    Mic,
+}
+
+impl AudioSource {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Output => "output",
+            Self::PlaybackDup => "playback",
+            Self::Mic => "mic",
+        }
+    }
+
+    pub const fn audio_dup(self) -> bool {
+        matches!(self, Self::PlaybackDup)
+    }
+}
+
 impl VideoSource {
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -25,6 +51,7 @@ pub struct ServerOptions {
     pub control: bool,
     pub video_codec: VideoCodec,
     pub audio_codec: AudioCodec,
+    pub audio_source: AudioSource,
     pub video_source: VideoSource,
     pub max_size: u32,
     pub video_bit_rate: u32,
@@ -34,6 +61,8 @@ pub struct ServerOptions {
     pub power_off_on_close: bool,
     pub clipboard_autosync: bool,
     pub tunnel_forward: bool,
+    /// Optional virtual display specification: `""` (auto), `"1280x720"`, or `"1280x720/240"`.
+    pub new_display: Option<String>,
 }
 
 impl Default for ServerOptions {
@@ -45,6 +74,7 @@ impl Default for ServerOptions {
             control: true,
             video_codec: VideoCodec::H264,
             audio_codec: AudioCodec::Opus,
+            audio_source: AudioSource::Output,
             video_source: VideoSource::Display,
             max_size: 1600,
             video_bit_rate: 8_000_000,
@@ -54,6 +84,7 @@ impl Default for ServerOptions {
             power_off_on_close: false,
             clipboard_autosync: true,
             tunnel_forward: true,
+            new_display: None,
         }
     }
 }
@@ -75,6 +106,8 @@ impl ServerOptions {
             format!("control={}", self.control),
             format!("video_codec={}", self.video_codec.as_str()),
             format!("audio_codec={}", self.audio_codec.as_str()),
+            format!("audio_source={}", self.audio_source.as_str()),
+            format!("audio_dup={}", self.audio_source.audio_dup()),
             format!("video_source={}", self.video_source.as_str()),
             format!("tunnel_forward={}", self.tunnel_forward),
             "send_device_meta=true".to_string(),
@@ -96,6 +129,10 @@ impl ServerOptions {
         if self.max_fps > 0 {
             args.push(format!("max_fps={}", self.max_fps));
         }
+        if let Some(spec) = &self.new_display {
+            args.push(format!("new_display={}", spec.trim()));
+            args.push("vd_name=Periscope".to_string());
+        }
 
         args
     }
@@ -111,14 +148,19 @@ mod tests {
             scid: 0xABCD_1234,
             max_size: 1280,
             max_fps: 30,
+            new_display: Some("1280x720/240".into()),
             ..Default::default()
         };
         let args = opts.to_server_args();
         assert_eq!(args[0], SCRCPY_SERVER_VERSION);
         assert_eq!(args[1], "scid=2bcd1234");
         assert!(args.contains(&"send_stream_meta=true".to_string()));
+        assert!(args.contains(&"audio_source=output".to_string()));
+        assert!(args.contains(&"audio_dup=false".to_string()));
         assert!(args.contains(&"max_size=1280".to_string()));
         assert!(args.contains(&"max_fps=30".to_string()));
+        assert!(args.contains(&"new_display=1280x720/240".to_string()));
+        assert!(args.contains(&"vd_name=Periscope".to_string()));
         assert_eq!(opts.socket_name(), "scrcpy_2bcd1234");
     }
 }

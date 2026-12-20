@@ -1,14 +1,81 @@
-use periscope_scrcpy_proto::{AudioCodec, ServerOptions, VideoCodec, VideoSource};
+use periscope_scrcpy_proto::{AudioCodec, AudioSource, ServerOptions, VideoCodec, VideoSource};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::i18n::{self, Language};
 
 const DEFAULT_SERVER_PATHS: &[&str] = &[
     "/usr/share/scrcpy/scrcpy-server",
     "/usr/local/share/scrcpy/scrcpy-server",
     "/opt/scrcpy/scrcpy-server",
 ];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum AudioMode {
+    #[default]
+    PcOnly,
+    Both,
+    Mic,
+}
+
+impl AudioMode {
+    pub const fn index(self) -> u32 {
+        match self {
+            Self::PcOnly => 0,
+            Self::Both => 1,
+            Self::Mic => 2,
+        }
+    }
+
+    pub const fn from_index(idx: u32) -> Self {
+        match idx {
+            1 => Self::Both,
+            2 => Self::Mic,
+            _ => Self::PcOnly,
+        }
+    }
+
+    pub const fn to_source(self) -> AudioSource {
+        match self {
+            Self::PcOnly => AudioSource::Output,
+            Self::Both => AudioSource::PlaybackDup,
+            Self::Mic => AudioSource::Mic,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum RecordFormat {
+    #[default]
+    Mp4,
+    Mkv,
+}
+
+impl RecordFormat {
+    pub const fn extension(self) -> &'static str {
+        match self {
+            Self::Mp4 => "mp4",
+            Self::Mkv => "mkv",
+        }
+    }
+
+    pub const fn index(self) -> u32 {
+        match self {
+            Self::Mp4 => 0,
+            Self::Mkv => 1,
+        }
+    }
+
+    pub const fn from_index(idx: u32) -> Self {
+        match idx {
+            1 => Self::Mkv,
+            _ => Self::Mp4,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Preset {
@@ -17,26 +84,29 @@ pub enum Preset {
     ScreenOff,
     Presentation,
     Camera,
+    VirtualDisplay,
 }
 
 impl Preset {
-    pub const fn all() -> [Self; 5] {
+    pub const fn all() -> [Self; 6] {
         [
             Self::Balanced,
             Self::Gaming,
             Self::ScreenOff,
             Self::Presentation,
             Self::Camera,
+            Self::VirtualDisplay,
         ]
     }
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Balanced => "Balanced",
-            Self::Gaming => "Gaming",
-            Self::ScreenOff => "Screen Off",
-            Self::Presentation => "Presentation",
-            Self::Camera => "Camera",
+            Self::Balanced => i18n::tr("Balanced", "Баланс"),
+            Self::Gaming => i18n::tr("Gaming", "Игры"),
+            Self::ScreenOff => i18n::tr("Screen Off", "Экран выкл"),
+            Self::Presentation => i18n::tr("Presentation", "Презентация"),
+            Self::Camera => i18n::tr("Camera", "Камера"),
+            Self::VirtualDisplay => i18n::tr("Virtual Display", "Вирт. экран"),
         }
     }
 
@@ -47,6 +117,7 @@ impl Preset {
             Self::ScreenOff => "weather-clear-night-symbolic",
             Self::Presentation => "video-display-symbolic",
             Self::Camera => "camera-video-symbolic",
+            Self::VirtualDisplay => "window-new-symbolic",
         }
     }
 
@@ -63,6 +134,7 @@ impl Preset {
                 settings.stay_awake = false;
                 settings.show_touches = false;
                 settings.camera = false;
+                settings.virtual_display = false;
             }
             Self::Gaming => {
                 settings.video_codec = "h264".into();
@@ -74,6 +146,7 @@ impl Preset {
                 settings.stay_awake = true;
                 settings.show_touches = false;
                 settings.camera = false;
+                settings.virtual_display = false;
             }
             Self::ScreenOff => {
                 settings.video_codec = "h264".into();
@@ -85,6 +158,7 @@ impl Preset {
                 settings.stay_awake = true;
                 settings.show_touches = false;
                 settings.camera = false;
+                settings.virtual_display = false;
             }
             Self::Presentation => {
                 settings.video_codec = "h264".into();
@@ -96,6 +170,7 @@ impl Preset {
                 settings.stay_awake = true;
                 settings.show_touches = true;
                 settings.camera = false;
+                settings.virtual_display = false;
             }
             Self::Camera => {
                 settings.video_codec = "h264".into();
@@ -107,7 +182,105 @@ impl Preset {
                 settings.stay_awake = false;
                 settings.show_touches = false;
                 settings.camera = true;
+                settings.virtual_display = false;
             }
+            Self::VirtualDisplay => {
+                settings.video_codec = "h264".into();
+                settings.max_size = 1920;
+                settings.bitrate_mbps = 12;
+                settings.max_fps = 60;
+                settings.audio = true;
+                settings.turn_screen_off = false;
+                settings.stay_awake = true;
+                settings.show_touches = false;
+                settings.camera = false;
+                settings.virtual_display = true;
+                if settings.virtual_display_size.trim().is_empty() {
+                    settings.virtual_display_size = "1280x720/240".into();
+                }
+            }
+        }
+    }
+}
+
+/// Optional per-device streaming override persisted by device serial.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DeviceProfile {
+    pub video_codec: String,
+    pub max_size: u32,
+    pub bitrate_mbps: u32,
+    pub max_fps: u32,
+    pub audio: bool,
+    pub audio_mode: AudioMode,
+    pub turn_screen_off: bool,
+    pub stay_awake: bool,
+    pub show_touches: bool,
+    pub clipboard_autosync: bool,
+    pub power_off_on_close: bool,
+    pub camera: bool,
+    pub virtual_display: bool,
+    pub virtual_display_size: String,
+}
+
+impl Default for DeviceProfile {
+    fn default() -> Self {
+        Self {
+            video_codec: "h264".into(),
+            max_size: 1600,
+            bitrate_mbps: 8,
+            max_fps: 60,
+            audio: true,
+            audio_mode: AudioMode::PcOnly,
+            turn_screen_off: false,
+            stay_awake: false,
+            show_touches: false,
+            clipboard_autosync: true,
+            power_off_on_close: false,
+            camera: false,
+            virtual_display: false,
+            virtual_display_size: "1280x720/240".into(),
+        }
+    }
+}
+
+impl DeviceProfile {
+    pub fn video_codec(&self) -> VideoCodec {
+        VideoCodec::from_name(&self.video_codec).unwrap_or(VideoCodec::H264)
+    }
+
+    pub fn to_server_options(&self) -> ServerOptions {
+        let now_nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.subsec_nanos() ^ (d.as_secs() as u32))
+            .unwrap_or(0x1337_CAFE);
+
+        ServerOptions {
+            scid: now_nanos & 0x7FFF_FFFF,
+            video: true,
+            audio: self.audio && !self.camera,
+            control: !self.camera,
+            video_codec: self.video_codec(),
+            audio_codec: AudioCodec::Opus,
+            audio_source: self.audio_mode.to_source(),
+            video_source: if self.camera {
+                VideoSource::Camera
+            } else {
+                VideoSource::Display
+            },
+            max_size: self.max_size,
+            video_bit_rate: self.bitrate_mbps.saturating_mul(1_000_000),
+            max_fps: self.max_fps,
+            stay_awake: self.stay_awake,
+            show_touches: self.show_touches,
+            power_off_on_close: self.power_off_on_close,
+            clipboard_autosync: self.clipboard_autosync,
+            tunnel_forward: true,
+            new_display: if self.virtual_display && !self.camera {
+                Some(self.virtual_display_size.trim().to_string())
+            } else {
+                None
+            },
         }
     }
 }
@@ -115,39 +288,51 @@ impl Preset {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
+    pub language: Language,
     pub active_preset: Preset,
     pub video_codec: String,
     pub max_size: u32,
     pub bitrate_mbps: u32,
     pub max_fps: u32,
     pub audio: bool,
+    pub audio_mode: AudioMode,
     pub turn_screen_off: bool,
     pub stay_awake: bool,
     pub show_touches: bool,
     pub clipboard_autosync: bool,
     pub power_off_on_close: bool,
     pub camera: bool,
+    pub virtual_display: bool,
+    pub virtual_display_size: String,
+    pub record_format: RecordFormat,
     pub scrcpy_server_path: String,
     pub adb_path: String,
+    pub device_profiles: BTreeMap<String, DeviceProfile>,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
+            language: Language::Auto,
             active_preset: Preset::Balanced,
             video_codec: "h264".into(),
             max_size: 1600,
             bitrate_mbps: 8,
             max_fps: 60,
             audio: true,
+            audio_mode: AudioMode::PcOnly,
             turn_screen_off: false,
             stay_awake: false,
             show_touches: false,
             clipboard_autosync: true,
             power_off_on_close: false,
             camera: false,
+            virtual_display: false,
+            virtual_display_size: "1280x720/240".into(),
+            record_format: RecordFormat::Mp4,
             scrcpy_server_path: detect_scrcpy_server(),
             adb_path: "adb".into(),
+            device_profiles: BTreeMap::new(),
         }
     }
 }
@@ -179,37 +364,48 @@ impl AppSettings {
         }
     }
 
-    pub fn video_codec(&self) -> VideoCodec {
-        VideoCodec::from_name(&self.video_codec).unwrap_or(VideoCodec::H264)
-    }
-
-    pub fn to_server_options(&self) -> ServerOptions {
-        let now_nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.subsec_nanos() ^ (d.as_secs() as u32))
-            .unwrap_or(0x1337_CAFE);
-
-        ServerOptions {
-            scid: now_nanos & 0x7FFF_FFFF,
-            video: true,
-            audio: self.audio && !self.camera,
-            control: !self.camera,
-            video_codec: self.video_codec(),
-            audio_codec: AudioCodec::Opus,
-            video_source: if self.camera {
-                VideoSource::Camera
-            } else {
-                VideoSource::Display
-            },
+    pub fn global_profile(&self) -> DeviceProfile {
+        DeviceProfile {
+            video_codec: self.video_codec.clone(),
             max_size: self.max_size,
-            video_bit_rate: self.bitrate_mbps.saturating_mul(1_000_000),
+            bitrate_mbps: self.bitrate_mbps,
             max_fps: self.max_fps,
+            audio: self.audio,
+            audio_mode: self.audio_mode,
+            turn_screen_off: self.turn_screen_off,
             stay_awake: self.stay_awake,
             show_touches: self.show_touches,
-            power_off_on_close: self.power_off_on_close,
             clipboard_autosync: self.clipboard_autosync,
-            tunnel_forward: true,
+            power_off_on_close: self.power_off_on_close,
+            camera: self.camera,
+            virtual_display: self.virtual_display,
+            virtual_display_size: self.virtual_display_size.clone(),
         }
+    }
+
+    pub fn apply_global_profile(&mut self, profile: DeviceProfile) {
+        self.video_codec = profile.video_codec;
+        self.max_size = profile.max_size;
+        self.bitrate_mbps = profile.bitrate_mbps;
+        self.max_fps = profile.max_fps;
+        self.audio = profile.audio;
+        self.audio_mode = profile.audio_mode;
+        self.turn_screen_off = profile.turn_screen_off;
+        self.stay_awake = profile.stay_awake;
+        self.show_touches = profile.show_touches;
+        self.clipboard_autosync = profile.clipboard_autosync;
+        self.power_off_on_close = profile.power_off_on_close;
+        self.camera = profile.camera;
+        self.virtual_display = profile.virtual_display;
+        self.virtual_display_size = profile.virtual_display_size;
+    }
+
+    /// Resolve effective streaming profile for a device (per-device override or global default).
+    pub fn effective_profile(&self, serial: &str) -> DeviceProfile {
+        self.device_profiles
+            .get(serial)
+            .cloned()
+            .unwrap_or_else(|| self.global_profile())
     }
 }
 

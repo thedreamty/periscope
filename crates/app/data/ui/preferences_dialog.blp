@@ -4,16 +4,45 @@ using Adw 1;
 Adw.PreferencesDialog preferences_dialog {
   title: "Preferences";
 
-  Adw.PreferencesPage {
-    title: "Streaming";
+  Adw.PreferencesPage prefs_page {
+    title: "Preferences";
     icon-name: "video-display-symbolic";
 
-    Adw.PreferencesGroup {
+    Adw.PreferencesGroup profile_group {
+      title: "Profile";
+
+      Adw.ComboRow profile_row {
+        title: "Target";
+      }
+    }
+
+    Adw.PreferencesGroup general_group {
+      title: "General";
+
+      Adw.ComboRow language_row {
+        title: "Language";
+        model: StringList {
+          strings ["Auto", "English", "Русский"]
+        };
+      }
+
+      Adw.ActionRow updates_row {
+        title: "Updates";
+
+        [suffix]
+        Button check_updates_button {
+          label: "Check";
+          valign: center;
+          styles ["pill"]
+        }
+      }
+    }
+
+    Adw.PreferencesGroup video_group {
       title: "Video";
 
       Adw.ComboRow video_codec_row {
-        title: "Video Codec";
-        subtitle: "Codec used to stream from the device";
+        title: "Codec";
         model: StringList {
           strings ["H.264", "H.265 (HEVC)", "AV1", "VP8", "VP9"]
         };
@@ -21,7 +50,6 @@ Adw.PreferencesDialog preferences_dialog {
 
       Adw.SpinRow max_size_row {
         title: "Max Resolution";
-        subtitle: "Longest side in pixels (0 = native)";
         adjustment: Adjustment {
           lower: 0;
           upper: 4096;
@@ -32,8 +60,7 @@ Adw.PreferencesDialog preferences_dialog {
       }
 
       Adw.SpinRow bitrate_row {
-        title: "Video Bitrate (Mbps)";
-        subtitle: "Higher gives sharper video at the cost of bandwidth";
+        title: "Bitrate (Mbps)";
         adjustment: Adjustment {
           lower: 1;
           upper: 50;
@@ -44,8 +71,7 @@ Adw.PreferencesDialog preferences_dialog {
       }
 
       Adw.SpinRow max_fps_row {
-        title: "Max Frame Rate";
-        subtitle: "Maximum frames per second (0 = unlimited)";
+        title: "Max FPS";
         adjustment: Adjustment {
           lower: 0;
           upper: 144;
@@ -54,53 +80,86 @@ Adw.PreferencesDialog preferences_dialog {
           value: 60;
         };
       }
+
+      Adw.ComboRow record_format_row {
+        title: "Recording Format";
+        model: StringList {
+          strings ["MP4", "MKV"]
+        };
+      }
+
+      Adw.ActionRow recordings_folder_row {
+        title: "Recordings Folder";
+
+        [suffix]
+        Button open_recordings_button {
+          icon-name: "folder-open-symbolic";
+          tooltip-text: "Open";
+          valign: center;
+          styles ["flat", "circular"]
+        }
+      }
     }
 
-    Adw.PreferencesGroup {
-      title: "Audio & Control";
+    Adw.PreferencesGroup display_group {
+      title: "Display";
+
+      Adw.SwitchRow virtual_display_row {
+        title: "Virtual Display";
+      }
+
+      Adw.EntryRow virtual_display_size_row {
+        title: "Size (WxH/DPI)";
+        text: "1280x720/240";
+      }
+    }
+
+    Adw.PreferencesGroup audio_control_group {
+      title: "Control";
 
       Adw.SwitchRow audio_row {
-        title: "Forward Audio";
-        subtitle: "Stream device audio via Opus (Android 11+)";
+        title: "Audio";
         active: true;
       }
 
+      Adw.ComboRow audio_mode_row {
+        title: "Audio Output";
+        model: StringList {
+          strings ["PC only", "Phone & PC", "Microphone"]
+        };
+      }
+
       Adw.SwitchRow turn_screen_off_row {
-        title: "Turn Screen Off";
-        subtitle: "Power off the physical screen when a session starts";
+        title: "Screen Off";
       }
 
       Adw.SwitchRow stay_awake_row {
         title: "Stay Awake";
-        subtitle: "Keep the device awake while plugged in";
       }
 
       Adw.SwitchRow show_touches_row {
         title: "Show Touches";
-        subtitle: "Visualize physical taps on the Android screen";
       }
 
       Adw.SwitchRow clipboard_autosync_row {
-        title: "Clipboard Auto-Sync";
-        subtitle: "Synchronize clipboard changes automatically";
+        title: "Clipboard Sync";
         active: true;
       }
 
       Adw.SwitchRow power_off_on_close_row {
-        title: "Lock on Disconnect";
-        subtitle: "Turn off the device screen when closing the session";
+        title: "Lock on Close";
       }
     }
 
-    Adw.PreferencesGroup {
+    Adw.PreferencesGroup paths_group {
       title: "Paths";
 
       Adw.EntryRow server_path_row {
-        title: "scrcpy-server path";
+        title: "scrcpy-server";
       }
 
       Adw.EntryRow adb_path_row {
-        title: "adb executable";
+        title: "adb";
       }
     }
   }

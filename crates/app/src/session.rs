@@ -13,6 +13,8 @@ use tokio::net::TcpStream;
 use tokio::sync::{mpsc, watch};
 use tracing::{error, info, warn};
 
+use crate::i18n::tr;
+
 const REMOTE_SERVER_PATH: &str = "/data/local/tmp/scrcpy-server.jar";
 
 /// Events sent from the background session runtime to the GTK main thread.
@@ -150,7 +152,7 @@ async fn run_session(
     }
 
     let _ = event_tx
-        .send(SessionEvent::Status("Pushing scrcpy-server…".into()))
+        .send(SessionEvent::Status(tr("Starting…", "Запуск…").into()))
         .await;
     adb.push(&serial, jar_path, REMOTE_SERVER_PATH)
         .await
@@ -163,17 +165,15 @@ async fn run_session(
         .map_err(|e| format!("Failed to forward port: {e}"))?;
 
     let result = async {
-        let _ = event_tx
-            .send(SessionEvent::Status("Starting server on device…".into()))
-            .await;
-
         let server_args = options.to_server_args();
         let mut child = adb
             .spawn_server(&serial, REMOTE_SERVER_PATH, &server_args)
             .map_err(|e| format!("Failed to spawn scrcpy-server: {e}"))?;
 
         let _ = event_tx
-            .send(SessionEvent::Status("Connecting streams…".into()))
+            .send(SessionEvent::Status(
+                tr("Connecting…", "Подключение…").into(),
+            ))
             .await;
 
         let mut video_stream = connect_with_retry(local_port, true).await?;

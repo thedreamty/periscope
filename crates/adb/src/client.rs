@@ -87,11 +87,38 @@ impl AdbClient {
         Ok(())
     }
 
+    /// Restart the local ADB server (helpful when USB devices get stuck).
+    pub async fn restart_server(&self) -> Result<(), AdbError> {
+        let _ = self.run(&["kill-server"]).await;
+        let _ = self.run(&["start-server"]).await?;
+        Ok(())
+    }
+
     /// Switch a USB-connected device to TCP/IP debugging on the given port.
     pub async fn enable_tcpip(&self, serial: &str, port: u16) -> Result<(), AdbError> {
         let port_str = port.to_string();
         let _ = self.run(&["-s", serial, "tcpip", &port_str]).await?;
         Ok(())
+    }
+
+    /// Detect the device's active Wi-Fi IPv4 address via `ip route` / `ip addr`.
+    pub async fn device_ip(&self, serial: &str) -> Option<String> {
+        if let Ok(out) = self.run(&["-s", serial, "shell", "ip", "route"]).await {
+            if let Some(ip) = parse_ip_from_route(&out) {
+                return Some(ip);
+            }
+        }
+        if let Ok(out) = self
+            .run(&[
+                "-s", serial, "shell", "ip", "-f", "inet", "addr", "show", "wlan0",
+            ])
+            .await
+        {
+            if let Some(ip) = parse_ip_from_addr(&out) {
+                return Some(ip);
+            }
+        }
+        None
     }
 
     /// Push a local file (e.g. `scrcpy-server`) onto the device.
@@ -168,6 +195,21 @@ impl AdbClient {
         Ok(cmd.spawn()?)
     }
 
+    /// Install an APK file onto the device (replacing existing installation).
+    pub async fn install_apk(&self, serial: &str, local: &Path) -> Result<(), AdbError> {
+        let local_str = local.to_string_lossy();
+        let _ = self
+            .run(&["-s", serial, "install", "-r", &local_str])
+            .await?;
+        Ok(())
+    }
+
+    /// Query mDNS services discovered by ADB (used for QR pairing & auto-discovery).
+    pub async fn mdns_services(&self) -> Result<Vec<MdnsService>, AdbError> {
+        let out = self.run(&["mdns", "services"]).await?;
+        Ok(parse_mdns_services(&out))
+    }
+
     /// Capture a PNG screenshot directly from the device framebuffer.
     pub async fn screenshot_png(&self, serial: &str) -> Result<Vec<u8>, AdbError> {
         let output = Command::new(&self.binary)
@@ -182,5 +224,136 @@ impl AdbClient {
             return Err(AdbError::CommandFailed { message: err });
         }
         Ok(output.stdout)
+    }
+}
+
+/// Discovered mDNS ADB endpoint reported by `adb mdns services`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MdnsService {
+    pub name: String,
+    pub service_type: String,
+    pub address: String,
+}
+
+impl MdnsService {
+    pub fn is_pairing(&self) -> bool {
+        self.service_type.contains("_adb-tls-pairing")
+    }
+}
+
+/// Parse stdout of `adb mdns services`.
+pub fn parse_mdns_services(output: &str) -> Vec<MdnsService> {
+    let mut list = Vec::new();
+    for line in output.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with("List of discovered") {
+            continue;
+        }
+        let mut parts = trimmed.split_whitespace();
+        let (Some(name), Some(service_type), Some(address)) =
+            (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        list.push(MdnsService {
+            name: name.to_string(),
+            service_type: service_type.to_string(),
+            address: address.to_string(),
+        });
+    }
+    list
+}
+
+/// Extract the preferred local IPv4 address from Android `ip route` output.
+pub fn parse_ip_from_route(output: &str) -> Option<String> {
+    let mut fallback = None;
+    for line in output.lines() {
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        let Some(src_idx) = tokens.iter().position(|&t| t == "src") else {
+            continue;
+        };
+        let Some(&ip) = tokens.get(src_idx + 1) else {
+            continue;
+        };
+        if !is_ipv4(ip) || ip.starts_with("127.") {
+            continue;
+        }
+        if line.contains("wlan") {
+            return Some(ip.to_string());
+        }
+        if fallback.is_none() {
+            fallback = Some(ip.to_string());
+        }
+    }
+    fallback
+}
+
+/// Extract the first non-loopback IPv4 address from `ip -f inet addr show` output.
+pub fn parse_ip_from_addr(output: &str) -> Option<String> {
+    for line in output.lines() {
+        let trimmed = line.trim();
+        let Some(rest) = trimmed.strip_prefix("inet ") else {
+            continue;
+        };
+        let Some(ip_cidr) = rest.split_whitespace().next() else {
+            continue;
+        };
+        let ip = ip_cidr.split('/').next().unwrap_or(ip_cidr);
+        if is_ipv4(ip) && !ip.starts_with("127.") {
+            return Some(ip.to_string());
+        }
+    }
+    None
+}
+
+fn is_ipv4(s: &str) -> bool {
+    let parts: Vec<&str> = s.split('.').collect();
+    parts.len() == 4 && parts.iter().all(|p| p.parse::<u8>().is_ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_wlan_ip_from_ip_route() {
+        let sample = "\
+10.0.0.0/24 dev rmnet_data0 proto kernel scope link src 10.0.0.15
+192.168.1.0/24 dev wlan0 proto kernel scope link src 192.168.1.42
+";
+        assert_eq!(parse_ip_from_route(sample).as_deref(), Some("192.168.1.42"));
+    }
+
+    #[test]
+    fn parses_fallback_ip_from_ip_route() {
+        let sample = "192.168.43.0/24 dev swlan0 proto kernel scope link src 192.168.43.10\n";
+        assert_eq!(
+            parse_ip_from_route(sample).as_deref(),
+            Some("192.168.43.10")
+        );
+    }
+
+    #[test]
+    fn parses_ip_from_inet_addr() {
+        let sample = "\
+9: wlan0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500
+    inet 192.168.0.108/24 brd 192.168.0.255 scope global wlan0
+";
+        assert_eq!(parse_ip_from_addr(sample).as_deref(), Some("192.168.0.108"));
+    }
+
+    #[test]
+    fn parses_mdns_services_output() {
+        let sample = "\
+List of discovered mdns services
+adb-66300DLKX00262-LxCidS\t_adb._tcp\t10.42.0.126:5555
+studio-abc123\t_adb-tls-pairing._tcp\t10.42.0.126:37123
+";
+        let services = parse_mdns_services(sample);
+        assert_eq!(services.len(), 2);
+        assert!(!services[0].is_pairing());
+        assert_eq!(services[0].address, "10.42.0.126:5555");
+        assert!(services[1].is_pairing());
+        assert_eq!(services[1].name, "studio-abc123");
     }
 }

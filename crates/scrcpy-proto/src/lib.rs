@@ -17,7 +17,7 @@ pub use control::{
     POINTER_ID_GENERIC_FINGER, POINTER_ID_MOUSE, POINTER_ID_VIRTUAL_FINGER, SEQUENCE_INVALID,
 };
 pub use device_msg::DeviceMessage;
-pub use options::{ServerOptions, VideoSource};
+pub use options::{AudioSource, ServerOptions, VideoSource};
 pub use packet::{
     parse_device_name, PacketHeader, SessionMeta, StreamPacket, DEVICE_NAME_FIELD_LEN, HEADER_LEN,
     PACKET_FLAG_CONFIG, PACKET_FLAG_KEY_FRAME, PACKET_FLAG_SESSION,

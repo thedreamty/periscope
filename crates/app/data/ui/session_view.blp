@@ -2,14 +2,15 @@ using Gtk 4.0;
 using Adw 1;
 
 Adw.ToolbarView session_view {
-  top-bar-style: flat;
+  top-bar-style: raised_border;
+  bottom-bar-style: raised_border;
 
   [top]
   Adw.HeaderBar {
     [start]
     Button disconnect_button {
       icon-name: "go-previous-symbolic";
-      tooltip-text: "Disconnect and return to devices";
+      tooltip-text: "Back";
     }
 
     title-widget: Box {
@@ -25,7 +26,7 @@ Adw.ToolbarView session_view {
       }
 
       Label stream_badge {
-        label: "Connecting…";
+        label: "…";
         styles ["stream-badge"]
       }
     };
@@ -33,19 +34,19 @@ Adw.ToolbarView session_view {
     [end]
     ToggleButton fullscreen_button {
       icon-name: "view-fullscreen-symbolic";
-      tooltip-text: "Toggle fullscreen (F11)";
+      tooltip-text: "F11";
     }
 
     [end]
     Button screenshot_button {
       icon-name: "camera-photo-symbolic";
-      tooltip-text: "Save screenshot";
+      tooltip-text: "Screenshot";
     }
 
     [end]
     ToggleButton mute_button {
       icon-name: "audio-volume-high-symbolic";
-      tooltip-text: "Mute audio";
+      tooltip-text: "Audio";
     }
   }
 
@@ -69,23 +70,27 @@ Adw.ToolbarView session_view {
 
       Spinner {
         spinning: true;
-        width-request: 36;
-        height-request: 36;
+        width-request: 32;
+        height-request: 32;
       }
 
       Label connecting_label {
-        label: "Starting scrcpy-server…";
-        styles ["title-4"]
+        label: "…";
+        styles ["dim-label"]
       }
     }
+  };
 
-    [overlay]
-    Box control_bar {
-      halign: center;
-      valign: end;
-      margin-bottom: 14;
-      spacing: 2;
-      styles ["session-pill-bar"]
+  [bottom]
+  CenterBox control_bar {
+    margin-top: 6;
+    margin-bottom: 6;
+    margin-start: 12;
+    margin-end: 12;
+
+    [center]
+    Box {
+      spacing: 4;
 
       Button btn_back {
         icon-name: "edit-undo-symbolic";
@@ -107,45 +112,70 @@ Adw.ToolbarView session_view {
 
       Separator {
         orientation: vertical;
-        margin-start: 4;
-        margin-end: 4;
+        margin-start: 6;
+        margin-end: 6;
       }
 
       ToggleButton btn_screen_off {
         icon-name: "display-brightness-symbolic";
-        tooltip-text: "Turn physical screen off / on";
+        tooltip-text: "Screen";
         styles ["flat", "circular"]
       }
 
       Button btn_rotate {
         icon-name: "object-rotate-right-symbolic";
-        tooltip-text: "Rotate device";
+        tooltip-text: "Rotate";
         styles ["flat", "circular"]
       }
 
       Button btn_vol_down {
         icon-name: "audio-volume-low-symbolic";
-        tooltip-text: "Volume down";
+        tooltip-text: "Volume -";
         styles ["flat", "circular"]
       }
 
       Button btn_vol_up {
         icon-name: "audio-volume-high-symbolic";
-        tooltip-text: "Volume up";
+        tooltip-text: "Volume +";
         styles ["flat", "circular"]
       }
 
       Button btn_notifications {
         icon-name: "preferences-system-notifications-symbolic";
-        tooltip-text: "Expand notifications";
+        tooltip-text: "Notifications";
         styles ["flat", "circular"]
       }
 
       Button btn_clipboard {
         icon-name: "edit-copy-symbolic";
-        tooltip-text: "Sync clipboard from device";
+        tooltip-text: "Clipboard";
+        styles ["flat", "circular"]
+      }
+
+      Separator {
+        orientation: vertical;
+        margin-start: 6;
+        margin-end: 6;
+      }
+
+      ToggleButton btn_record {
+        icon-name: "media-record-symbolic";
+        tooltip-text: "Record";
+        styles ["flat", "circular"]
+      }
+
+      Label rec_timer_label {
+        visible: false;
+        label: "00:00";
+        valign: center;
+        styles ["rec-timer"]
+      }
+
+      Button btn_recordings_folder {
+        icon-name: "folder-open-symbolic";
+        tooltip-text: "Recordings";
         styles ["flat", "circular"]
       }
     }
-  };
+  }
 }

@@ -1,44 +1,34 @@
 using Gtk 4.0;
 using Adw 1;
 
-menu primary_menu {
-  section {
-    item {
-      label: "_Preferences";
-      action: "win.preferences";
-    }
-    item {
-      label: "_About Periscope";
-      action: "win.about";
-    }
-  }
-}
-
 Adw.ToolbarView devices_view {
   [top]
   Adw.HeaderBar {
-    title-widget: Adw.WindowTitle {
+    title-widget: Adw.WindowTitle window_title {
       title: "Periscope";
-      subtitle: "Android Screen Mirroring";
     };
-
-    [start]
-    Button wireless_button {
-      icon-name: "network-wireless-symbolic";
-      tooltip-text: "Connect wirelessly";
-    }
 
     [start]
     Button refresh_button {
       icon-name: "view-refresh-symbolic";
-      tooltip-text: "Refresh devices";
+      tooltip-text: "Refresh";
+    }
+
+    [start]
+    Button restart_adb_button {
+      icon-name: "system-reboot-symbolic";
+      tooltip-text: "Restart ADB";
     }
 
     [end]
-    MenuButton {
+    MenuButton menu_button {
       icon-name: "open-menu-symbolic";
-      tooltip-text: "Main menu";
-      menu-model: primary_menu;
+    }
+
+    [end]
+    Button github_button {
+      icon-name: "github-symbolic";
+      tooltip-text: "GitHub";
     }
   }
 
@@ -46,8 +36,8 @@ Adw.ToolbarView devices_view {
     hscrollbar-policy: never;
 
     child: Adw.Clamp {
-      maximum-size: 680;
-      margin-top: 18;
+      maximum-size: 640;
+      margin-top: 20;
       margin-bottom: 24;
       margin-start: 16;
       margin-end: 16;
@@ -56,9 +46,108 @@ Adw.ToolbarView devices_view {
         orientation: vertical;
         spacing: 24;
 
-        Adw.PreferencesGroup {
-          title: "Quick Presets";
-          description: "Choose a profile before starting a mirroring session";
+        Adw.PreferencesGroup usb_group {
+          visible: false;
+          title: "USB";
+
+          [header-suffix]
+          Label usb_count_label {
+            styles ["dim-label", "caption"]
+          }
+
+          ListBox usb_list {
+            selection-mode: none;
+            styles ["boxed-list"]
+          }
+        }
+
+        Adw.PreferencesGroup wireless_group {
+          visible: false;
+          title: "Wi-Fi";
+
+          [header-suffix]
+          Label wireless_count_label {
+            styles ["dim-label", "caption"]
+          }
+
+          ListBox wireless_list {
+            selection-mode: none;
+            styles ["boxed-list"]
+          }
+        }
+
+        Adw.PreferencesGroup empty_group {
+          Adw.StatusPage empty_status {
+            icon-name: "phone-symbolic";
+            title: "No Devices";
+            description: "Connect over USB or Wi-Fi";
+
+            child: Box {
+              orientation: horizontal;
+              halign: center;
+              spacing: 10;
+
+              Button guide_refresh_button {
+                label: "Refresh";
+                styles ["pill", "suggested-action"]
+              }
+
+              Button guide_restart_adb_button {
+                label: "Restart ADB";
+                styles ["pill"]
+              }
+            };
+          }
+        }
+
+        Adw.PreferencesGroup wifi_hub_group {
+          title: "Wi-Fi";
+
+          Adw.ComboRow inline_tcpip_device_row {
+            visible: false;
+            title: "Device";
+          }
+
+          Adw.SpinRow inline_tcpip_port_row {
+            title: "Port";
+            adjustment: Adjustment {
+              lower: 1024;
+              upper: 65535;
+              step-increment: 1;
+              page-increment: 100;
+              value: 5555;
+            };
+          }
+
+          Adw.EntryRow inline_tcpip_ip_row {
+            title: "IP";
+            text: "";
+          }
+
+          Adw.ActionRow inline_tcpip_action_row {
+            title: "TCP/IP";
+
+            [suffix]
+            Box {
+              spacing: 8;
+              valign: center;
+
+              Button wireless_button {
+                label: "IP / Code…";
+                styles ["pill"]
+              }
+
+              Button inline_tcpip_enable_button {
+                label: "Open Port";
+                sensitive: false;
+                styles ["suggested-action", "pill"]
+              }
+            }
+          }
+        }
+
+        Adw.PreferencesGroup presets_group {
+          title: "Presets";
 
           FlowBox presets_box {
             selection-mode: none;
@@ -68,44 +157,6 @@ Adw.ToolbarView devices_view {
             min-children-per-line: 2;
             homogeneous: false;
           }
-        }
-
-        Adw.PreferencesGroup devices_group {
-          title: "Devices";
-          description: "USB and wireless Android devices detected via ADB";
-
-          [header-suffix]
-          Label device_count_label {
-            styles ["dim-label", "caption"]
-          }
-
-          ListBox devices_list {
-            selection-mode: none;
-            styles ["boxed-list"]
-          }
-        }
-
-        Adw.StatusPage empty_status {
-          visible: false;
-          icon-name: "phone-symbolic";
-          title: "No Devices Found";
-          description: "Connect your Android phone via USB with USB Debugging enabled, or pair over Wi-Fi.";
-
-          child: Box {
-            orientation: horizontal;
-            halign: center;
-            spacing: 12;
-
-            Button empty_wireless_button {
-              label: "Connect Wirelessly";
-              styles ["pill", "suggested-action"]
-            }
-
-            Button empty_refresh_button {
-              label: "Refresh";
-              styles ["pill"]
-            }
-          };
         }
       };
     };

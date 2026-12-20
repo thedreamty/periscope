@@ -1,0 +1,53 @@
+id: io.github.thedreamty.Periscope
+runtime: org.gnome.Platform
+runtime-version: '47'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: periscope
+
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=all
+  - --filesystem=xdg-pictures
+  - --filesystem=xdg-videos
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/periscope/cargo
+
+modules:
+  - name: blueprint-compiler
+    buildsystem: meson
+    sources:
+      - type: git
+        url: https://gitlab.gnome.org/jwestman/blueprint-compiler.git
+        tag: v0.16.0
+
+  - name: scrcpy-server
+    buildsystem: simple
+    build-commands:
+      - install -Dm644 scrcpy-server-v5.1 /app/share/scrcpy/scrcpy-server
+    sources:
+      - type: file
+        url: https://github.com/Genymobile/scrcpy/releases/download/v5.1/scrcpy-server-v5.1
+        sha256: 7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739
+
+  - name: periscope
+    buildsystem: simple
+    build-commands:
+      - cargo --offline fetch --manifest-path Cargo.toml --verbose
+      - cargo --offline build --release --bin periscope
+      - install -Dm755 target/release/periscope /app/bin/periscope
+      - install -Dm644 crates/app/data/io.github.thedreamty.Periscope.desktop.in /app/share/applications/io.github.thedreamty.Periscope.desktop
+      - install -Dm644 crates/app/data/io.github.thedreamty.Periscope.svg /app/share/icons/hicolor/scalable/apps/io.github.thedreamty.Periscope.svg
+      - install -Dm644 crates/app/data/io.github.thedreamty.Periscope.metainfo.xml /app/share/metainfo/io.github.thedreamty.Periscope.metainfo.xml
+    sources:
+      - type: dir
+        path: ../..
+      - cargo-sources.json

@@ -1,7 +1,10 @@
 mod config;
+mod i18n;
 mod keymap;
 mod media;
+mod qr;
 mod session;
+mod updater;
 mod window;
 
 use gstreamer as gst;

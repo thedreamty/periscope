@@ -26,6 +26,7 @@ fn main() {
     }
     println!("cargo:rerun-if-changed=data/style.css");
     println!("cargo:rerun-if-changed=data/io.github.thedreamty.Periscope.svg");
+    println!("cargo:rerun-if-changed=data/github-symbolic.svg");
     println!("cargo:rerun-if-changed=data/resources.gresource.xml");
 
     let blp_inputs: Vec<PathBuf> = blp_files.iter().map(|f| ui_src_dir.join(f)).collect();

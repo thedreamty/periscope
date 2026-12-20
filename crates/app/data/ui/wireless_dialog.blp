@@ -2,53 +2,107 @@ using Gtk 4.0;
 using Adw 1;
 
 Adw.Dialog wireless_dialog {
-  title: "Wireless Connection";
-  content-width: 420;
+  title: "Wi-Fi";
+  content-width: 400;
 
   child: Adw.ToolbarView {
     [top]
     Adw.HeaderBar {}
 
     content: Adw.PreferencesPage {
-      Adw.PreferencesGroup {
-        title: "Connect";
-        description: "Connect to a device already listening on TCP/IP or paired for Wireless Debugging";
+      Adw.PreferencesGroup tcpip_group {
+        title: "USB → TCP/IP";
 
-        Adw.EntryRow connect_address_row {
-          title: "IP address and port";
-          text: "";
-          input-purpose: free_form;
+        Adw.ComboRow tcpip_device_row {
+          title: "Device";
         }
 
-        Adw.ActionRow {
-          title: "Connect to device";
+        Adw.SpinRow tcpip_port_row {
+          title: "Port";
+          adjustment: Adjustment {
+            lower: 1024;
+            upper: 65535;
+            step-increment: 1;
+            page-increment: 100;
+            value: 5555;
+          };
+        }
+
+        Adw.EntryRow tcpip_ip_row {
+          title: "IP";
+          text: "";
+        }
+
+        Adw.ActionRow tcpip_action_row {
+          title: "adb tcpip";
 
           [suffix]
-          Button connect_button {
-            label: "Connect";
+          Button tcpip_enable_button {
+            label: "Open Port";
             valign: center;
             styles ["suggested-action"]
           }
         }
       }
 
-      Adw.PreferencesGroup {
-        title: "Pair (Android 11+)";
-        description: "Open Developer Options → Wireless Debugging → Pair device with pairing code";
+      Adw.PreferencesGroup connect_group {
+        title: "Connect";
+
+        Adw.EntryRow connect_address_row {
+          title: "IP:port";
+          text: "";
+          input-purpose: free_form;
+        }
+
+        Adw.ActionRow connect_action_row {
+          title: "TCP/IP";
+
+          [suffix]
+          Button connect_button {
+            label: "Connect";
+            valign: center;
+          }
+        }
+      }
+
+      Adw.PreferencesGroup qr_group {
+        title: "QR";
+
+        Box {
+          orientation: vertical;
+          halign: center;
+          spacing: 10;
+          margin-top: 6;
+          margin-bottom: 6;
+
+          Box qr_container {
+            halign: center;
+            styles ["qr-frame"]
+          }
+
+          Label qr_status_label {
+            label: "Waiting…";
+            styles ["dim-label", "caption"]
+          }
+        }
+      }
+
+      Adw.PreferencesGroup pair_group {
+        title: "Pairing";
 
         Adw.EntryRow pair_address_row {
-          title: "Pairing IP address and port";
+          title: "IP:port";
           text: "";
         }
 
         Adw.EntryRow pair_code_row {
-          title: "6-digit pairing code";
+          title: "Code";
           text: "";
           input-purpose: digits;
         }
 
-        Adw.ActionRow {
-          title: "Pair with device";
+        Adw.ActionRow pair_action_row {
+          title: "Android 11+";
 
           [suffix]
           Button pair_button {

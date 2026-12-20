@@ -19,6 +19,7 @@ gtk4.workspace = true
 libadwaita.workspace = true
 periscope-adb.workspace = true
 periscope-scrcpy-proto.workspace = true
+qrcode.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
