@@ -80,7 +80,15 @@ GTK4 · Libadwaita · GStreamer · прямой протокол `scrcpy-server 
 
 ## Установка
 
-### Вариант 1: AppImage
+### Быстрая установка (рекомендуется)
+
+Скачает последний **AppImage** с GitHub Releases, проверит SHA-256 и добавит ярлык в меню приложений (`~/.local`, без `sudo`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/thedreamty/periscope/main/scripts/install.sh | bash
+```
+
+### Вариант 1: AppImage вручную
 
 1. Скачайте `Periscope-*-x86_64.AppImage` со страницы [Releases](https://github.com/thedreamty/periscope/releases).
 2. Дайте права на запуск и откройте:
@@ -138,11 +146,20 @@ cargo run --release
 #### 3. (Опционально) Установка в `~/.local` (меню приложений + иконка)
 
 ```bash
-install -Dm755 target/release/periscope ~/.local/bin/periscope
-install -Dm644 crates/app/data/io.github.thedreamty.Periscope.desktop.in ~/.local/share/applications/io.github.thedreamty.Periscope.desktop
-install -Dm644 crates/app/data/io.github.thedreamty.Periscope.svg ~/.local/share/icons/hicolor/scalable/apps/io.github.thedreamty.Periscope.svg
-install -Dm644 crates/app/data/io.github.thedreamty.Periscope.metainfo.xml ~/.local/share/metainfo/io.github.thedreamty.Periscope.metainfo.xml
-update-desktop-database ~/.local/share/applications 2>/dev/null || true
+./scripts/install.sh --source
+```
+
+### Удаление
+
+```bash
+# Через скрипт из репозитория (настройки сохранятся):
+./scripts/uninstall.sh
+
+# Полное удаление вместе с настройками (~/.config/periscope):
+./scripts/uninstall.sh --purge
+
+# Или без клона репозитория:
+curl -fsSL https://raw.githubusercontent.com/thedreamty/periscope/main/scripts/uninstall.sh | bash
 ```
 
 ### Вариант 3: Flatpak
@@ -262,7 +279,15 @@ Instead of spawning a separate SDL window, Periscope talks directly to the unmod
 
 ## Installation
 
-### Option 1: AppImage
+### Quick Install (Recommended)
+
+Downloads the latest **AppImage** from GitHub Releases, verifies its SHA-256 checksum, and installs a desktop entry into `~/.local` (no `sudo` required):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/thedreamty/periscope/main/scripts/install.sh | bash
+```
+
+### Option 1: AppImage (Manual)
 
 1. Download `Periscope-*-x86_64.AppImage` from [Releases](https://github.com/thedreamty/periscope/releases).
 2. Make it executable and launch:
@@ -320,11 +345,20 @@ cargo run --release
 #### 3. (Optional) Install to `~/.local` (app menu + icon)
 
 ```bash
-install -Dm755 target/release/periscope ~/.local/bin/periscope
-install -Dm644 crates/app/data/io.github.thedreamty.Periscope.desktop.in ~/.local/share/applications/io.github.thedreamty.Periscope.desktop
-install -Dm644 crates/app/data/io.github.thedreamty.Periscope.svg ~/.local/share/icons/hicolor/scalable/apps/io.github.thedreamty.Periscope.svg
-install -Dm644 crates/app/data/io.github.thedreamty.Periscope.metainfo.xml ~/.local/share/metainfo/io.github.thedreamty.Periscope.metainfo.xml
-update-desktop-database ~/.local/share/applications 2>/dev/null || true
+./scripts/install.sh --source
+```
+
+### Uninstall
+
+```bash
+# From a cloned repository (keeps saved settings):
+./scripts/uninstall.sh
+
+# Full removal including ~/.config/periscope:
+./scripts/uninstall.sh --purge
+
+# Or standalone without cloning:
+curl -fsSL https://raw.githubusercontent.com/thedreamty/periscope/main/scripts/uninstall.sh | bash
 ```
 
 ### Option 3: Flatpak
