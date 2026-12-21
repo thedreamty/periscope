@@ -36,6 +36,18 @@ Adw.PreferencesDialog preferences_dialog {
           styles ["pill"]
         }
       }
+
+      Adw.ActionRow tray_row {
+        visible: false;
+        title: "GNOME Quick Settings";
+
+        [suffix]
+        Button tray_button {
+          label: "Add";
+          valign: center;
+          styles ["pill"]
+        }
+      }
     }
 
     Adw.PreferencesGroup video_group {
@@ -127,6 +139,11 @@ Adw.PreferencesDialog preferences_dialog {
         model: StringList {
           strings ["PC only", "Phone & PC", "Microphone"]
         };
+      }
+
+      Adw.SwitchRow mouse_shortcuts_row {
+        title: "Mouse Shortcuts";
+        active: true;
       }
 
       Adw.SwitchRow turn_screen_off_row {

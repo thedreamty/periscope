@@ -26,7 +26,14 @@ use crate::keymap::key_event_to_control;
 use crate::media::{AudioPipeline, RecorderPipeline, VideoPipeline};
 use crate::qr;
 use crate::session::{start_session, SessionEvent, SessionHandle};
+use crate::tray::{self, InstallResult, TrayStatus};
 use crate::updater::{self, UpdateStatus, RELEASES_PAGE_URL};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConnectRequest {
+    Serial(String),
+    Last,
+}
 
 const RESOURCE_PREFIX: &str = "/io/github/thedreamty/Periscope";
 
@@ -46,7 +53,9 @@ struct AppState {
     audio_pipeline: Option<AudioPipeline>,
     recorder: Option<(RecorderPipeline, PathBuf)>,
     video_size: (u32, u32),
-    pointer_down: bool,
+    active_buttons: i32,
+    last_cursor: Option<(f64, f64)>,
+    last_drag_pos: Option<Position>,
     screen_off: bool,
     user_requested_disconnect: bool,
     reconnect_attempts: u8,
@@ -96,7 +105,13 @@ impl AppState {
         });
     }
 
-    fn map_to_device(&self, widget: &gtk4::Picture, x: f64, y: f64) -> Option<Position> {
+    fn map_to_device_inner(
+        &self,
+        widget: &gtk4::Picture,
+        x: f64,
+        y: f64,
+        clamp: bool,
+    ) -> Option<Position> {
         let (vw, vh) = self.video_size;
         if vw == 0 || vh == 0 {
             return None;
@@ -120,12 +135,14 @@ impl AppState {
             (rw, rh, 0.0, (wh - rh) * 0.5)
         };
 
-        let rel_x = (x - offset_x) / render_w;
-        let rel_y = (y - offset_y) / render_h;
-        if !(0.0..=1.0).contains(&rel_x) || !(0.0..=1.0).contains(&rel_y) {
+        let raw_x = (x - offset_x) / render_w;
+        let raw_y = (y - offset_y) / render_h;
+        if !clamp && (!(0.0..=1.0).contains(&raw_x) || !(0.0..=1.0).contains(&raw_y)) {
             return None;
         }
 
+        let rel_x = raw_x.clamp(0.0, 1.0);
+        let rel_y = raw_y.clamp(0.0, 1.0);
         let dx = (rel_x * vw as f64).round().clamp(0.0, (vw - 1) as f64) as i32;
         let dy = (rel_y * vh as f64).round().clamp(0.0, (vh - 1) as f64) as i32;
 
@@ -135,6 +152,14 @@ impl AppState {
             screen_width: vw.min(u16::MAX as u32) as u16,
             screen_height: vh.min(u16::MAX as u32) as u16,
         })
+    }
+
+    fn map_to_device(&self, widget: &gtk4::Picture, x: f64, y: f64) -> Option<Position> {
+        self.map_to_device_inner(widget, x, y, false)
+    }
+
+    fn map_to_device_clamped(&self, widget: &gtk4::Picture, x: f64, y: f64) -> Option<Position> {
+        self.map_to_device_inner(widget, x, y, true)
     }
 
     fn update_preset_styles(&self) {
@@ -150,6 +175,8 @@ impl AppState {
 
 pub struct PeriscopeWindow {
     pub window: adw::ApplicationWindow,
+    state: Rc<RefCell<AppState>>,
+    session_ui: SessionUi,
 }
 
 #[derive(Clone)]
@@ -412,7 +439,9 @@ impl PeriscopeWindow {
             audio_pipeline: None,
             recorder: None,
             video_size: (0, 0),
-            pointer_down: false,
+            active_buttons: 0,
+            last_cursor: None,
+            last_drag_pos: None,
             screen_off: false,
             user_requested_disconnect: false,
             reconnect_attempts: 0,
@@ -1013,7 +1042,7 @@ impl PeriscopeWindow {
                 let toast_overlay = session_ui.toast_overlay.clone();
                 move |_, _, _| {
                     let rt = state.borrow().rt.clone();
-                    trigger_update_check(rt, &window, &toast_overlay, true);
+                    trigger_update_check(rt, &window, &toast_overlay, None, None, true);
                 }
             })
             .build();
@@ -1027,7 +1056,7 @@ impl PeriscopeWindow {
 
         {
             let rt = state.borrow().rt.clone();
-            trigger_update_check(rt, &window, &session_ui.toast_overlay, false);
+            trigger_update_check(rt, &window, &session_ui.toast_overlay, None, None, false);
         }
 
         {
@@ -1040,11 +1069,87 @@ impl PeriscopeWindow {
             });
         }
 
-        Self { window }
+        Self {
+            window,
+            state,
+            session_ui,
+        }
     }
 
     pub fn present(&self) {
         self.window.present();
+    }
+
+    pub fn connect_request(&self, req: ConnectRequest) {
+        let target = {
+            let st = self.state.borrow();
+            match req {
+                ConnectRequest::Serial(serial) => {
+                    let known = st
+                        .settings
+                        .recent_devices
+                        .iter()
+                        .find(|d| d.serial == serial);
+                    let name = known
+                        .map(|d| d.name.clone())
+                        .unwrap_or_else(|| serial.clone());
+                    let is_wireless = known
+                        .map(|d| d.is_wireless)
+                        .unwrap_or_else(|| serial.contains(':') || serial.contains("_adb-tls"));
+                    Some((serial, name, is_wireless))
+                }
+                ConnectRequest::Last => st
+                    .settings
+                    .recent_devices
+                    .first()
+                    .map(|d| (d.serial.clone(), d.name.clone(), d.is_wireless))
+                    .or_else(|| {
+                        st.devices
+                            .iter()
+                            .find(|d| d.state.is_online())
+                            .map(|d| (d.serial.clone(), d.display_name(), d.is_wireless))
+                    }),
+            }
+        };
+
+        let Some((serial, display_name, is_wireless)) = target else {
+            show_toast(
+                &self.session_ui.toast_overlay,
+                tr("No recent device", "Нет недавнего устройства"),
+            );
+            return;
+        };
+
+        if !is_wireless {
+            launch_session(
+                serial,
+                display_name,
+                false,
+                self.state.clone(),
+                self.session_ui.clone(),
+            );
+            return;
+        }
+
+        let (adb, rt) = {
+            let st = self.state.borrow();
+            (st.adb(), st.rt.clone())
+        };
+        let (tx, rx) = async_channel::bounded(1);
+        let serial_bg = serial.clone();
+        rt.spawn(async move {
+            if serial_bg.contains(':') {
+                let _ = adb.connect(&serial_bg).await;
+            }
+            let _ = tx.send(()).await;
+        });
+
+        let state = self.state.clone();
+        let ui = self.session_ui.clone();
+        glib::spawn_future_local(async move {
+            let _ = rx.recv().await;
+            launch_session(serial, display_name, true, state, ui);
+        });
     }
 }
 
@@ -1460,7 +1565,21 @@ fn launch_session(
                     video_codec,
                     audio_enabled,
                 } => {
-                    state.borrow_mut().reconnect_attempts = 0;
+                    let final_name = if !device_name.is_empty() {
+                        device_name.clone()
+                    } else {
+                        reconnect_name.clone()
+                    };
+                    {
+                        let mut st = state.borrow_mut();
+                        st.reconnect_attempts = 0;
+                        st.settings.record_recent_device(
+                            &reconnect_serial,
+                            &final_name,
+                            is_wireless,
+                        );
+                        st.settings.save();
+                    }
                     if !device_name.is_empty() {
                         ui.session_title_label.set_label(&device_name);
                     }
@@ -1617,7 +1736,9 @@ fn stop_active_session(
         st.active_is_wireless = false;
         st.active_codec = None;
         st.video_size = (0, 0);
-        st.pointer_down = false;
+        st.active_buttons = 0;
+        st.last_cursor = None;
+        st.last_drag_pos = None;
         rec
     };
 
@@ -1651,19 +1772,44 @@ fn attach_input_controllers(
         let pic = video_picture.clone();
         click.connect_pressed(move |gesture, _n, x, y| {
             pic.grab_focus();
-            let button = mouse_button_from_gtk(gesture.current_button());
+            let raw_btn = gesture.current_button();
             let mut s = st.borrow_mut();
+            s.last_cursor = Some((x, y));
+
+            if s.settings.mouse_shortcuts {
+                if raw_btn == 3 {
+                    s.send_control(ControlMessage::BackOrScreenOn {
+                        action: KeyAction::Down,
+                    });
+                    return;
+                }
+                if raw_btn == 2 {
+                    s.send_control(ControlMessage::InjectKeycode {
+                        action: KeyAction::Down,
+                        keycode: AKEYCODE_HOME,
+                        repeat: 0,
+                        meta_state: 0,
+                    });
+                    return;
+                }
+            }
+
+            let button = mouse_button_from_gtk(raw_btn);
+            if button.0 == 0 {
+                return;
+            }
             let Some(position) = s.map_to_device(&pic, x, y) else {
                 return;
             };
-            s.pointer_down = true;
+            s.active_buttons |= button.0;
+            s.last_drag_pos = Some(position);
             s.send_control(ControlMessage::InjectTouchEvent {
                 action: MotionAction::Down,
                 pointer_id: POINTER_ID_MOUSE,
                 position,
                 pressure: 1.0,
                 action_button: button,
-                buttons: button,
+                buttons: MouseButtons(s.active_buttons),
             });
         });
     }
@@ -1671,20 +1817,47 @@ fn attach_input_controllers(
         let st = state.clone();
         let pic = video_picture.clone();
         click.connect_released(move |gesture, _n, x, y| {
-            let button = mouse_button_from_gtk(gesture.current_button());
+            let raw_btn = gesture.current_button();
             let mut s = st.borrow_mut();
-            let Some(position) = s.map_to_device(&pic, x, y) else {
-                s.pointer_down = false;
+
+            if s.settings.mouse_shortcuts {
+                if raw_btn == 3 {
+                    s.send_control(ControlMessage::BackOrScreenOn {
+                        action: KeyAction::Up,
+                    });
+                    return;
+                }
+                if raw_btn == 2 {
+                    s.send_control(ControlMessage::InjectKeycode {
+                        action: KeyAction::Up,
+                        keycode: AKEYCODE_HOME,
+                        repeat: 0,
+                        meta_state: 0,
+                    });
+                    return;
+                }
+            }
+
+            let button = mouse_button_from_gtk(raw_btn);
+            if button.0 == 0 || (s.active_buttons & button.0) == 0 {
+                return;
+            }
+            // Clamp release coordinates so dragging outside the video rect never sticks touch down.
+            let position = s.map_to_device_clamped(&pic, x, y).or(s.last_drag_pos);
+            s.active_buttons &= !button.0;
+            if s.active_buttons == 0 {
+                s.last_drag_pos = None;
+            }
+            let Some(position) = position else {
                 return;
             };
-            s.pointer_down = false;
             s.send_control(ControlMessage::InjectTouchEvent {
                 action: MotionAction::Up,
                 pointer_id: POINTER_ID_MOUSE,
                 position,
                 pressure: 0.0,
                 action_button: button,
-                buttons: MouseButtons::NONE,
+                buttons: MouseButtons(s.active_buttons),
             });
         });
     }
@@ -1695,20 +1868,26 @@ fn attach_input_controllers(
         let st = state.clone();
         let pic = video_picture.clone();
         motion.connect_motion(move |_, x, y| {
-            let s = st.borrow();
-            let Some(position) = s.map_to_device(&pic, x, y) else {
-                return;
-            };
-            if s.pointer_down {
+            let mut s = st.borrow_mut();
+            s.last_cursor = Some((x, y));
+            if s.active_buttons != 0 {
+                let Some(position) = s.map_to_device_clamped(&pic, x, y) else {
+                    return;
+                };
+                s.last_drag_pos = Some(position);
+                let buttons = MouseButtons(s.active_buttons);
                 s.send_control(ControlMessage::InjectTouchEvent {
                     action: MotionAction::Move,
                     pointer_id: POINTER_ID_MOUSE,
                     position,
                     pressure: 1.0,
                     action_button: MouseButtons::NONE,
-                    buttons: MouseButtons::PRIMARY,
+                    buttons,
                 });
             } else {
+                let Some(position) = s.map_to_device(&pic, x, y) else {
+                    return;
+                };
                 s.send_control(ControlMessage::InjectTouchEvent {
                     action: MotionAction::HoverMove,
                     pointer_id: POINTER_ID_MOUSE,
@@ -1720,28 +1899,43 @@ fn attach_input_controllers(
             }
         });
     }
+    {
+        let st = state.clone();
+        motion.connect_leave(move |_| {
+            st.borrow_mut().last_cursor = None;
+        });
+    }
     video_picture.add_controller(motion);
 
     let scroll = gtk4::EventControllerScroll::new(gtk4::EventControllerScrollFlags::BOTH_AXES);
     {
         let st = state.clone();
-        scroll.connect_scroll(move |_, dx, dy| {
+        let pic = video_picture.clone();
+        scroll.connect_scroll(move |ctrl, dx, dy| {
             let s = st.borrow();
             let (vw, vh) = s.video_size;
             if vw == 0 || vh == 0 {
                 return glib::Propagation::Proceed;
             }
-            let pos = Position {
-                x: (vw / 2) as i32,
-                y: (vh / 2) as i32,
-                screen_width: vw.min(u16::MAX as u32) as u16,
-                screen_height: vh.min(u16::MAX as u32) as u16,
+            let pos = s
+                .last_cursor
+                .and_then(|(cx, cy)| s.map_to_device(&pic, cx, cy))
+                .unwrap_or(Position {
+                    x: (vw / 2) as i32,
+                    y: (vh / 2) as i32,
+                    screen_width: vw.min(u16::MAX as u32) as u16,
+                    screen_height: vh.min(u16::MAX as u32) as u16,
+                });
+            // Smooth touchpad scrolling emits larger deltas per gesture than wheel clicks.
+            let scale = match ctrl.unit() {
+                gdk::ScrollUnit::Surface => 0.35,
+                _ => 1.0,
             };
             s.send_control(ControlMessage::InjectScrollEvent {
                 position: pos,
-                h_scroll: (-dx as f32).clamp(-16.0, 16.0),
-                v_scroll: (-dy as f32).clamp(-16.0, 16.0),
-                buttons: MouseButtons::NONE,
+                h_scroll: (-dx as f32 * scale).clamp(-16.0, 16.0),
+                v_scroll: (-dy as f32 * scale).clamp(-16.0, 16.0),
+                buttons: MouseButtons(s.active_buttons),
             });
             glib::Propagation::Stop
         });
@@ -2163,9 +2357,75 @@ fn open_preferences_dialog(
         let parent = parent.clone();
         let state = state.clone();
         let toast_overlay = toast_overlay.clone();
-        check_updates_button.connect_clicked(move |_| {
+        let dialog_weak = dialog.downgrade();
+        check_updates_button.connect_clicked(move |btn| {
             let rt = state.borrow().rt.clone();
-            trigger_update_check(rt, &parent, &toast_overlay, true);
+            let prefs_dlg = dialog_weak.upgrade();
+            trigger_update_check(
+                rt,
+                &parent,
+                &toast_overlay,
+                prefs_dlg.as_ref(),
+                Some(btn),
+                true,
+            );
+        });
+    }
+
+    let tray_row: adw::ActionRow = builder.object("tray_row").unwrap();
+    tray_row.set_title(tr("GNOME Quick Settings", "Меню GNOME (сверху справа)"));
+    let tray_button: gtk4::Button = builder.object("tray_button").unwrap();
+    if tray::is_gnome_available() {
+        tray_row.set_visible(true);
+        let sync_tray_button = {
+            let tray_button = tray_button.clone();
+            move || match tray::status() {
+                TrayStatus::Enabled => {
+                    tray_button.set_label(tr("Remove", "Убрать"));
+                    tray_button.remove_css_class("suggested-action");
+                    tray_button.add_css_class("destructive-action");
+                }
+                TrayStatus::InstalledDisabled => {
+                    tray_button.set_label(tr("Enable", "Включить"));
+                    tray_button.remove_css_class("destructive-action");
+                    tray_button.add_css_class("suggested-action");
+                }
+                TrayStatus::NotInstalled => {
+                    tray_button.set_label(tr("Add", "Добавить"));
+                    tray_button.remove_css_class("destructive-action");
+                    tray_button.add_css_class("suggested-action");
+                }
+            }
+        };
+        sync_tray_button();
+
+        let dialog_weak = dialog.downgrade();
+        tray_button.connect_clicked(move |_| {
+            let msg = match tray::status() {
+                TrayStatus::Enabled => match tray::remove() {
+                    Ok(()) => tr("Removed from GNOME menu", "Убрано из меню GNOME").to_string(),
+                    Err(e) => e,
+                },
+                TrayStatus::InstalledDisabled | TrayStatus::NotInstalled => {
+                    match tray::install_and_enable() {
+                        Ok(InstallResult::Enabled) => {
+                            tr("Added to GNOME Quick Settings", "Добавлено в меню GNOME")
+                                .to_string()
+                        }
+                        Ok(InstallResult::NeedsRelogin) => tr(
+                            "Added — log out and back in once",
+                            "Добавлено — перезайдите в систему",
+                        )
+                        .to_string(),
+                        Err(e) => e,
+                    }
+                }
+            };
+            sync_tray_button();
+            let toast = adw::Toast::builder().title(msg).timeout(4).build();
+            if let Some(dlg) = dialog_weak.upgrade() {
+                dlg.add_toast(toast);
+            }
         });
     }
 
@@ -2215,6 +2475,8 @@ fn open_preferences_dialog(
             mode_row.set_sensitive(sw.is_active());
         });
     }
+    let mouse_shortcuts_row: adw::SwitchRow = builder.object("mouse_shortcuts_row").unwrap();
+    mouse_shortcuts_row.set_title(tr("Mouse Shortcuts", "ПКМ Назад / СКМ Домой"));
     let turn_screen_off_row: adw::SwitchRow = builder.object("turn_screen_off_row").unwrap();
     turn_screen_off_row.set_title(tr("Screen Off", "Экран выкл"));
     let stay_awake_row: adw::SwitchRow = builder.object("stay_awake_row").unwrap();
@@ -2304,6 +2566,7 @@ fn open_preferences_dialog(
         let st = state.borrow();
         language_row.set_selected(st.settings.language.index());
         record_format_row.set_selected(st.settings.record_format.index());
+        mouse_shortcuts_row.set_active(st.settings.mouse_shortcuts);
         server_path_row.set_text(&st.settings.scrcpy_server_path);
         adb_path_row.set_text(&st.settings.adb_path);
         widgets.load(&st.settings.global_profile());
@@ -2349,6 +2612,7 @@ fn open_preferences_dialog(
         let mut st = state.borrow_mut();
         st.settings.language = new_lang;
         st.settings.record_format = RecordFormat::from_index(record_format_row.selected());
+        st.settings.mouse_shortcuts = mouse_shortcuts_row.is_active();
         i18n::set(new_lang);
 
         let target = current_target.borrow().clone();
@@ -2408,8 +2672,13 @@ fn trigger_update_check(
     rt: tokio::runtime::Handle,
     parent: &adw::ApplicationWindow,
     toast_overlay: &adw::ToastOverlay,
+    prefs_dialog: Option<&adw::PreferencesDialog>,
+    button: Option<&gtk4::Button>,
     interactive: bool,
 ) {
+    if let Some(btn) = button {
+        btn.set_sensitive(false);
+    }
     let (tx, rx) = async_channel::bounded(1);
     rt.spawn(async move {
         let res = updater::check_for_updates(env!("CARGO_PKG_VERSION")).await;
@@ -2418,9 +2687,22 @@ fn trigger_update_check(
 
     let parent = parent.clone();
     let toast_overlay = toast_overlay.clone();
+    let prefs_weak = prefs_dialog.map(|d| d.downgrade());
+    let btn_clone = button.cloned();
     glib::spawn_future_local(async move {
-        let Ok(result) = rx.recv().await else {
+        let received = rx.recv().await;
+        if let Some(btn) = &btn_clone {
+            btn.set_sensitive(true);
+        }
+        let Ok(result) = received else {
             return;
+        };
+        let add_toast = |toast: adw::Toast| {
+            if let Some(dlg) = prefs_weak.as_ref().and_then(|w| w.upgrade()) {
+                dlg.add_toast(toast);
+            } else {
+                toast_overlay.add_toast(toast);
+            }
         };
         match result {
             Ok(UpdateStatus::Available { version, url }) => {
@@ -2438,19 +2720,21 @@ fn trigger_update_check(
                     let launcher = gtk4::UriLauncher::new(&url);
                     launcher.launch(Some(&parent), gio::Cancellable::NONE, |_| {});
                 });
-                toast_overlay.add_toast(toast);
+                add_toast(toast);
             }
             Ok(UpdateStatus::UpToDate) => {
                 if interactive {
-                    show_toast(
-                        &toast_overlay,
-                        tr("Up to date", "Установлена последняя версия"),
-                    );
+                    let toast = adw::Toast::builder()
+                        .title(tr("Up to date", "Установлена последняя версия"))
+                        .timeout(3)
+                        .build();
+                    add_toast(toast);
                 }
             }
             Err(err) => {
                 if interactive {
-                    show_toast(&toast_overlay, &err);
+                    let toast = adw::Toast::builder().title(err).timeout(4).build();
+                    add_toast(toast);
                 }
             }
         }

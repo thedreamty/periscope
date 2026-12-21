@@ -287,6 +287,15 @@ impl DeviceProfile {
     }
 }
 
+/// Remembered device entry exposed to Quick Connect / GNOME Quick Settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecentDevice {
+    pub serial: String,
+    pub name: String,
+    pub is_wireless: bool,
+    pub last_used: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
@@ -298,6 +307,7 @@ pub struct AppSettings {
     pub max_fps: u32,
     pub audio: bool,
     pub audio_mode: AudioMode,
+    pub mouse_shortcuts: bool,
     pub turn_screen_off: bool,
     pub stay_awake: bool,
     pub show_touches: bool,
@@ -310,6 +320,7 @@ pub struct AppSettings {
     pub scrcpy_server_path: String,
     pub adb_path: String,
     pub device_profiles: BTreeMap<String, DeviceProfile>,
+    pub recent_devices: Vec<RecentDevice>,
 }
 
 impl Default for AppSettings {
@@ -323,6 +334,7 @@ impl Default for AppSettings {
             max_fps: 60,
             audio: true,
             audio_mode: AudioMode::PcOnly,
+            mouse_shortcuts: true,
             turn_screen_off: false,
             stay_awake: false,
             show_touches: false,
@@ -335,6 +347,7 @@ impl Default for AppSettings {
             scrcpy_server_path: detect_scrcpy_server(),
             adb_path: "adb".into(),
             device_profiles: BTreeMap::new(),
+            recent_devices: Vec::new(),
         }
     }
 }
@@ -419,6 +432,25 @@ impl AppSettings {
             .cloned()
             .unwrap_or_else(|| self.global_profile())
     }
+
+    /// Move or insert a device at the front of `recent_devices` (keeps up to 8 entries).
+    pub fn record_recent_device(&mut self, serial: &str, name: &str, is_wireless: bool) {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        self.recent_devices.retain(|d| d.serial != serial);
+        self.recent_devices.insert(
+            0,
+            RecentDevice {
+                serial: serial.to_string(),
+                name: name.to_string(),
+                is_wireless,
+                last_used: now,
+            },
+        );
+        self.recent_devices.truncate(8);
+    }
 }
 
 pub fn detect_scrcpy_server() -> String {
@@ -433,4 +465,21 @@ pub fn detect_scrcpy_server() -> String {
     deps::managed_scrcpy_server_path()
         .to_string_lossy()
         .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn records_recent_devices_newest_first_without_duplicates() {
+        let mut s = AppSettings::default();
+        s.record_recent_device("AAA", "Pixel 1", false);
+        s.record_recent_device("192.168.1.10:5555", "Pixel 2", true);
+        s.record_recent_device("AAA", "Pixel 1 Pro", false);
+        assert_eq!(s.recent_devices.len(), 2);
+        assert_eq!(s.recent_devices[0].serial, "AAA");
+        assert_eq!(s.recent_devices[0].name, "Pixel 1 Pro");
+        assert_eq!(s.recent_devices[1].serial, "192.168.1.10:5555");
+    }
 }

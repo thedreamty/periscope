@@ -1,0 +1,16 @@
+{
+  "uuid": "periscope-quick@thedreamty.github.io",
+  "name": "Periscope Quick Connect",
+  "description": "Quick Settings menu to connect to remembered Android devices via Periscope.",
+  "shell-version": [
+    "45",
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "url": "https://github.com/thedreamty/periscope",
+  "version": 1
+}

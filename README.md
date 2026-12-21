@@ -5,24 +5,21 @@
 <h1 align="center">Periscope</h1>
 
 <p align="center">
-  <strong>Native GNOME Android screen mirroring and control, written in Rust.</strong><br />
-  GTK4 &middot; Libadwaita &middot; GStreamer &middot; Direct <code>scrcpy-server v5.1</code> protocol
+  <strong>View and control your Android phone right inside a clean GNOME window.</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/thedreamty/periscope/actions/workflows/ci.yml"><img src="https://github.com/thedreamty/periscope/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/thedreamty/periscope/releases"><img src="https://img.shields.io/github/v/release/thedreamty/periscope?include_prereleases&label=release" alt="Release" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/changelog-view-3584e4.svg" alt="Changelog" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
-  <img src="https://img.shields.io/badge/scrcpy--server-v5.1-2ec27e.svg" alt="scrcpy-server v5.1" />
-  <img src="https://img.shields.io/badge/UI-GTK4%20%2B%20Libadwaita-3584e4.svg" alt="GTK4 + Libadwaita" />
 </p>
 
 <p align="center">
   <a href="#screenshots">Screenshots</a> &bull;
   <a href="#features">Features</a> &bull;
   <a href="#installation">Installation</a> &bull;
-  <a href="#first-connection">First Connection</a> &bull;
-  <a href="#presets">Presets</a> &bull;
+  <a href="#getting-started">Getting Started</a> &bull;
   <a href="#troubleshooting">Troubleshooting</a>
 </p>
 
@@ -33,8 +30,8 @@
 
 # Periscope
 
-**Нативное GNOME-приложение для зеркалирования и управления Android, написанное на Rust.**  
-GTK4 · Libadwaita · GStreamer · прямой протокол `scrcpy-server v5.1`
+**Удобный экран и управление телефоном Android прямо в одном окне для GNOME.**  
+Без команд в терминале, без лишних всплывающих окон и со встроенной поддержкой USB и Wi-Fi.
 
 ## Скриншоты
 
@@ -48,183 +45,114 @@ GTK4 · Libadwaita · GStreamer · прямой протокол `scrcpy-server 
   <img src="docs/screenshots/preferences.png" width="43%" alt="Настройки и профили устройств" />
 </p>
 
-## Почему Periscope?
-
-Вместо запуска отдельного SDL-окна Periscope общается напрямую с оригинальным `scrcpy-server` (v5.1) по TCP-сокетам и выводит видеопоток прямо внутри нативного GTK4 / Libadwaita окна через GStreamer `gtk4paintablesink` — с аппаратным декодированием, передачей звука в PipeWire и нормальной интеграцией с Wayland.
-
 ## Возможности
 
-- **Встроенный видеопоток** — без отдельного SDL-окна; поддержка `H.264`, `H.265 (HEVC)`, `AV1`, `VP8` и `VP9`.
-- **Звук через PipeWire** — низколатентный Opus, кнопка mute и выбор источника (**Только ПК**, **Телефон и ПК** через `audio_dup` для Android 13+, **Микрофон**).
-- **Запись экрана со звуком** — запись в `MP4` или `MKV` без перекодирования, дорожка Opus 48 kHz, живой таймер `MM:SS`, автоматический запрос ключевого кадра при старте и быстрое открытие папки записей (`xdg-user-dir VIDEOS`).
-- **Панель управления под экраном** — не перекрывает изображение телефона: Назад, Домой, Недавние, Экран выкл/вкл, Поворот, Громкость, Уведомления, Буфер обмена, Запись, Папка записей.
-- **Точный ввод** — клики, драг, ховер и скролл с учётом пропорций видео (letterboxing) + ввод с клавиатуры, включая кириллицу и Unicode.
-- **Два режима подключения** — USB и Wi-Fi (`adb tcpip` с автопоиском IP, прямое подключение `IP:порт`, сопряжение Android 11+ по **QR-коду** через `adb mdns` с автоподключением).
-- **Автопереподключение по Wi-Fi** — до 3 автоматических попыток при обрыве беспроводной сессии.
-- **Drag-and-Drop** — перетащите `.apk` на окно трансляции для установки (`adb install -r`) или любой другой файл для отправки в `/sdcard/Download/`.
-- **Профили под каждое устройство и батарея** — бейдж заряда `%` в списке устройств и отдельные настройки в **Настройки → Профиль**.
-- **Виртуальный дисплей** — запуск отдельного виртуального экрана (`new_display`) пресетом или через **Настройки → Дисплей**.
-- **Пресеты** — *Баланс*, *Игры*, *Экран выкл*, *Презентация*, *Камера*, *Вирт. экран*.
-- **RU / EN и обновления** — автоопределение системного языка (переключение в Настройках), проверка релизов GitHub и кнопка GitHub с иконкой в верхней панели.
-
-## Пресеты
-
-| Пресет | Разрешение | Битрейт | FPS | Звук | Особенности |
-| --- | :---: | :---: | :---: | :---: | --- |
-| **Баланс** | 1600 px | 8 Мбит/с | 60 | Да | На каждый день |
-| **Игры** | 1280 px | 16 Мбит/с | 120 | Да | Экран выкл, не засыпает |
-| **Экран выкл** | 1600 px | 8 Мбит/с | 60 | Да | Экономия батареи |
-| **Презентация** | 1920 px | 12 Мбит/с | 60 | Нет | Показывать касания |
-| **Камера** | 1280 px | 10 Мбит/с | 30 | Нет | Поток с камеры |
-| **Вирт. экран** | 1920 px | 12 Мбит/с | 60 | Да | Отдельный `new_display` (`1280x720/240`) |
+- **Всё в одном окне** — экран телефона открывается прямо внутри приложения, а кнопки управления вынесены вниз и ничего не перекрывают.
+- **USB и Wi-Fi без боли** — подключение по кабелю, перевод на Wi-Fi одной кнопкой или сопряжение по QR-коду. При обрыве Wi-Fi приложение само пробует переподключиться.
+- **Удобная мышь и клавиатура** — клики, свайпы, прокрутка там, где стоит курсор, ПКМ работает как «Назад», СКМ как «Домой» (можно отключить в настройках). Печатать можно сразу с клавиатуры, включая русский язык.
+- **Звук на выбор** — передача звука только на ПК, одновременно на телефон и ПК (Android 13+) или с микрофона телефона. Есть кнопка отключения звука.
+- **Запись и скриншоты** — запись экрана со звуком в `MP4` или `MKV` с таймером, скриншоты в один клик и быстрое открытие папки с записями.
+- **Перетаскивание файлов** — перетащите `.apk` на экран, чтобы установить приложение, или любой другой файл, чтобы отправить его в «Загрузки» на телефоне.
+- **Кнопка в верхнем меню GNOME** — включается в настройках за один клик: запускает последний телефон или даёт выбрать из недавних.
+- **Пресеты и отдельные настройки** — готовые режимы (*Баланс*, *Игры*, *Экран выкл*, *Презентация*, *Камера*, *Вирт. экран*), заряд батареи в списке и свои настройки под каждый телефон.
+- **Автопроверка всего нужного** — если не хватает компонентов для работы, приложение само предложит скачать их одной кнопкой. Плюс проверка обновлений и русский/английский интерфейс.
 
 ## Установка
 
 ### Быстрая установка (рекомендуется)
 
-Скачает последний **AppImage** с GitHub Releases, проверит SHA-256 и добавит ярлык в меню приложений (`~/.local`, без `sudo`):
+Скачает готовую версию, проверит файл и добавит Periscope в меню приложений (пароль администратора не нужен):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/thedreamty/periscope/main/scripts/install.sh | bash
 ```
 
-### Вариант 1: AppImage вручную
+### AppImage вручную
 
-1. Скачайте `Periscope-*-x86_64.AppImage` со страницы [Releases](https://github.com/thedreamty/periscope/releases).
-2. Дайте права на запуск и откройте:
+1. Скачайте последний `Periscope-*-x86_64.AppImage` со страницы [Releases](https://github.com/thedreamty/periscope/releases).
+2. Разрешите запуск и откройте файл:
 
 ```bash
 chmod +x Periscope-*-x86_64.AppImage
 ./Periscope-*-x86_64.AppImage
 ```
 
-Внутри AppImage уже лежат `periscope`, `scrcpy-server v5.1` и `adb`. В системе нужны только базовые библиотеки (`gtk4`, `libadwaita`, GStreamer с `gst-plugin-gtk4`).
+### Сборка из исходников
 
-Локальная сборка AppImage:
+Установите зависимости для вашего дистрибутива:
 
-```bash
-APPIMAGETOOL=/path/to/appimagetool-x86_64.AppImage ./packaging/appimage/build-appimage.sh
-```
+- **Arch / CachyOS:**
+  ```bash
+  sudo pacman -S --needed rust gtk4 libadwaita gstreamer gst-plugin-gtk4 gst-plugins-good gst-plugins-bad blueprint-compiler glib2 android-tools scrcpy android-udev
+  ```
+- **Fedora:**
+  ```bash
+  sudo dnf install rust cargo gtk4-devel libadwaita-devel gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugin-gtk4 blueprint-compiler glib2-devel android-tools scrcpy
+  ```
+- **Ubuntu / Debian (24.04+):**
+  ```bash
+  sudo apt install build-essential pkg-config cargo rustc libgtk-4-dev libadwaita-1-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-gtk4 blueprint-compiler libglib2.0-dev-bin adb
+  ```
 
-### Вариант 2: Сборка из исходников
-
-#### 1. Установите зависимости
-
-**Arch Linux / CachyOS**
-
-```bash
-sudo pacman -S --needed rust gtk4 libadwaita gstreamer gst-plugin-gtk4 \
-  gst-plugins-good gst-plugins-bad blueprint-compiler glib2 android-tools scrcpy android-udev
-```
-
-**Fedora**
-
-```bash
-sudo dnf install rust cargo gtk4-devel libadwaita-devel \
-  gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugin-gtk4 \
-  blueprint-compiler glib2-devel android-tools scrcpy
-```
-
-**Ubuntu / Debian (24.04+)**
-
-```bash
-sudo apt install build-essential pkg-config cargo rustc libgtk-4-dev libadwaita-1-dev \
-  libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-gtk4 \
-  blueprint-compiler libglib2.0-dev-bin adb
-```
-
-> Если `adb` или `scrcpy-server v5.1` отсутствуют или сломаны, Periscope сам покажет блок **Компоненты** и скачает их в один клик (с проверкой SHA-256) в `~/.local/share/periscope/`.
-
-#### 2. Склонируйте и запустите
+Затем склонируйте и установите:
 
 ```bash
 git clone https://github.com/thedreamty/periscope.git
 cd periscope
-cargo run --release
-```
-
-#### 3. (Опционально) Установка в `~/.local` (меню приложений + иконка)
-
-```bash
 ./scripts/install.sh --source
 ```
+
+> Если чего-то из инструментов телефона (`adb` или `scrcpy-server`) не хватит, Periscope сам покажет кнопку **Скачать** при первом запуске.
 
 ### Удаление
 
 ```bash
-# Через скрипт из репозитория (настройки сохранятся):
+# Удалить приложение (настройки останутся):
 ./scripts/uninstall.sh
 
-# Полное удаление вместе с настройками (~/.config/periscope):
+# Удалить вместе с настройками:
 ./scripts/uninstall.sh --purge
 
-# Или без клона репозитория:
+# Без клонирования репозитория:
 curl -fsSL https://raw.githubusercontent.com/thedreamty/periscope/main/scripts/uninstall.sh | bash
 ```
 
-## Первое подключение
+## Как подключить телефон
 
-### По USB
-1. На телефоне: **Настройки → О телефоне** → нажмите 7 раз на **Номер сборки**.
+### По кабелю (USB)
+1. На телефоне откройте **Настройки → О телефоне** и нажмите 7 раз на **Номер сборки**.
 2. Включите **Настройки → Для разработчиков → Отладка по USB**.
-3. Подключите кабель с передачей данных и подтвердите запрос **«Разрешить отладку по USB?»** на экране.
-4. Нажмите **Открыть** в разделе **USB** внутри Periscope.
+3. Подключите кабель с передачей данных и подтвердите запрос на экране телефона.
+4. Нажмите **Открыть** в Periscope.
 
-### По Wi-Fi (через порт `adb tcpip`)
+### По Wi-Fi (через кабель один раз)
 1. Подключите телефон по USB.
-2. В блоке **Wi-Fi** на главном экране проверьте порт (по умолчанию `5555`) и IP (подставится автоматически).
-3. Нажмите **Открыть порт** — после подключения кабель можно отключать.
+2. В блоке **Wi-Fi** на главном экране нажмите **Открыть порт**.
+3. После подключения кабель можно убрать.
 
 ### По QR-коду (Android 11+, без кабеля)
-1. В Periscope нажмите **IP / QR…**.
-2. На телефоне: **Для разработчиков → Беспроводная отладка → Подключить устройство с помощью QR-кода** *(телефон и ПК должны быть в одной Wi-Fi сети)*.
-3. Отсканируйте код — Periscope выполнит `adb pair` и сам подключится через `adb mdns services`.
+1. Нажмите **IP / QR…** в Periscope.
+2. На телефоне: **Для разработчиков → Беспроводная отладка → Подключить с помощью QR-кода** *(оба устройства должны быть в одной Wi-Fi сети)*.
+3. Наведите камеру — телефон подключится сам.
 
-## Горячие клавиши и действия
+## Кнопка в меню GNOME
 
-| Действие | Результат |
-| --- | --- |
-| `F11` | Полноэкранный режим |
-| ЛКМ / перетаскивание | Касание и свайп |
-| Колесо мыши | Вертикальная и горизонтальная прокрутка |
-| Перетащить `.apk` | Установка APK (`adb install -r`) |
-| Перетащить файл | Отправка в `/sdcard/Download/` |
+Откройте **Настройки → Общие → Меню GNOME (сверху справа) → Добавить**.  
+После этого рядом с Wi-Fi и Bluetooth появится плитка Periscope: нажатие сразу открывает последний телефон, а стрелка показывает список недавних. *(На Wayland после первого добавления может понадобиться один раз перезайти в систему.)*
 
-## Решение проблем
+## Если что-то не работает
 
-- **Статус `Нет прав` (Arch / CachyOS):** установите `android-udev` и переподключите кабель.
-- **Статус `Нет доступа`:** разблокируйте телефон и разрешите отладку по USB.
-- **Телефон не появляется:** проверьте, что кабель поддерживает передачу данных, или нажмите иконку перезапуска ADB в верхней панели.
-- **Не найден `scrcpy-server`:** установите `scrcpy` или задайте путь в **Настройки → Пути → scrcpy-server**.
-- **Чёрный экран вместо видео:** убедитесь, что установлены `gst-plugin-gtk4` (`gtk4paintablesink`), `h264parse` / `h265parse` и `decodebin3`.
+- **Статус `Нет прав` (Arch / CachyOS):** установите пакет `android-udev` и переподключите кабель.
+- **Статус `Нет доступа`:** разблокируйте телефон и нажмите «Разрешить отладку по USB».
+- **Телефон не виден:** проверьте, что кабель не только для зарядки, и попробуйте кнопку перезапуска сверху.
+- **Чёрный экран:** убедитесь, что установлены плагины видео (`gst-plugin-gtk4` и стандартные кодеки GStreamer).
 
-## Архитектура
+## Прочее
 
-```text
-periscope/
-├── crates/
-│   ├── scrcpy-proto/     # Протокол scrcpy-server v5.1 на чистом Rust (без GUI)
-│   ├── adb/              # Асинхронная обёртка над adb (устройства, tcpip, mdns, install)
-│   └── app/              # GTK4 + Libadwaita UI, GStreamer видео/аудио/запись, QR, обновления
-├── docs/screenshots/     # Скриншоты для README
-├── packaging/
-│   └── appimage/         # Скрипт сборки AppImage и AppRun
-└── .github/workflows/    # CI и автосборка AppImage при релизах
-```
-
-## Проверки
-
-```bash
-cargo fmt --all -- --check
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-```
-
-## Участие, благодарности и лицензия
-
-- Рекомендации по вкладу: [CONTRIBUTING.md](CONTRIBUTING.md).
-- Спасибо [Genymobile/scrcpy](https://github.com/Genymobile/scrcpy) (Apache-2.0) за протокол и оригинальный `scrcpy-server`.
-- Лицензия: MIT &copy; [Dreamty](LICENSE).
+- Список изменений: [CHANGELOG.md](CHANGELOG.md)
+- Как помочь проекту: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Работает поверх проекта [Genymobile/scrcpy](https://github.com/Genymobile/scrcpy)
+- Лицензия: MIT &copy; [Dreamty](LICENSE)
 
 </details>
 
@@ -242,49 +170,31 @@ cargo clippy --workspace --all-targets -- -D warnings
   <img src="docs/screenshots/preferences.png" width="43%" alt="Periscope preferences and per-device profiles" />
 </p>
 
-## Why Periscope?
-
-Instead of spawning a separate SDL window, Periscope talks directly to the unmodified upstream `scrcpy-server` (v5.1) over TCP sockets and renders the video stream inside a native GTK4 / Libadwaita window via GStreamer's `gtk4paintablesink` — with hardware-accelerated decoding, PipeWire audio forwarding, and Wayland-first integration.
-
 ## Features
 
-- **Embedded Video Stage** — Zero pop-out SDL windows. Supports `H.264`, `H.265 (HEVC)`, `AV1`, `VP8`, and `VP9`.
-- **Audio Forwarding** — Low-latency Opus audio routed to PipeWire with mute toggle and selectable source (**PC only**, **Phone & PC** via `audio_dup` on Android 13+, or **Microphone**).
-- **Screen Recording (Video + Audio)** — Zero-reencode `MP4` or `MKV` recording with Opus 48 kHz audio track, live `MM:SS` timer, automatic keyframe request on start, and quick access to the recordings folder (`xdg-user-dir VIDEOS`).
-- **Unobstructed Controls** — Dedicated bottom toolbar outside the video frame: Back, Home, Recents, Screen Off/On, Rotate, Volume, Notifications, Clipboard sync, Record, and Recordings folder.
-- **Accurate Input** — Aspect-ratio-aware click, drag, hover, scroll, and keyboard input (including Unicode/UTF-8 text injection).
-- **USB & Wireless Modes** — Wired USB mirroring, inline `adb tcpip` port opening with auto-detected Wi-Fi IP, direct `IP:port` connect, and Android 11+ **QR code pairing** via `adb mdns` with automatic connect.
-- **Auto-Reconnect on Wi-Fi** — Up to 3 automatic reconnect attempts if a wireless session drops.
-- **Drag-and-Drop** — Drop `.apk` files onto the stream to install (`adb install -r`), or any other file to push to `/sdcard/Download/`.
-- **Per-Device Profiles & Battery** — Battery percentage badges in the device list and per-device overrides right in **Preferences → Profile**.
-- **Virtual Display** — Mirror a separate Android virtual display (`new_display`) as a preset or in **Preferences → Display**.
-- **Presets** — *Balanced*, *Gaming*, *Screen Off*, *Presentation*, *Camera*, and *Virtual Display*.
-- **Localized & Update-Aware** — Automatic English / Russian UI (switchable in Preferences), GitHub Releases update checker, and one-click GitHub icon in the header bar.
-
-## Presets
-
-| Preset | Resolution | Bitrate | FPS | Audio | Notes |
-| --- | :---: | :---: | :---: | :---: | --- |
-| **Balanced** | 1600 px | 8 Mbps | 60 | Yes | Everyday default |
-| **Gaming** | 1280 px | 16 Mbps | 120 | Yes | Screen off, stays awake |
-| **Screen Off** | 1600 px | 8 Mbps | 60 | Yes | Saves battery |
-| **Presentation** | 1920 px | 12 Mbps | 60 | No | Shows touches, stays awake |
-| **Camera** | 1280 px | 10 Mbps | 30 | No | Device camera feed |
-| **Virtual Display** | 1920 px | 12 Mbps | 60 | Yes | Launches `new_display` (`1280x720/240`) |
+- **Everything in one window** — your phone screen opens straight inside Periscope, with controls tucked neatly in a bottom bar so nothing covers the screen.
+- **Easy USB and Wi-Fi** — mirror over a cable, switch to Wi-Fi in one click, or pair by scanning a QR code. Wireless sessions automatically try to reconnect if the signal drops.
+- **Smooth mouse & keyboard** — click, drag, and scroll right under the cursor. Right-click acts as Back and middle-click acts as Home (toggleable in Preferences), and typing works with any language.
+- **Flexible audio** — listen on your PC only, keep sound on both phone and PC (Android 13+), or stream the microphone. Mute anytime from the header bar.
+- **Recording & screenshots** — record video with sound (`MP4` or `MKV`) with a live timer, snap screenshots, and open your recordings folder in one click.
+- **Drag and drop** — drop an `.apk` onto the phone screen to install it, or drop any other file to send it to `Downloads`.
+- **GNOME Quick Settings button** — add a toggle to the top-right system menu in one click to jump straight to your last phone or pick from recent devices.
+- **Presets & per-device settings** — pick from *Balanced*, *Gaming*, *Screen Off*, *Presentation*, *Camera*, or *Virtual Display*, see battery percentage, and save separate settings per phone.
+- **Automatic setup & updates** — if phone helper tools are missing or broken, Periscope offers to download them in one click. Includes update checking and English / Russian languages.
 
 ## Installation
 
 ### Quick Install (Recommended)
 
-Downloads the latest **AppImage** from GitHub Releases, verifies its SHA-256 checksum, and installs a desktop entry into `~/.local` (no `sudo` required):
+Downloads the latest release, verifies it, and adds Periscope to your app menu (no `sudo` required):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/thedreamty/periscope/main/scripts/install.sh | bash
 ```
 
-### Option 1: AppImage (Manual)
+### AppImage (Manual)
 
-1. Download `Periscope-*-x86_64.AppImage` from [Releases](https://github.com/thedreamty/periscope/releases).
+1. Download the latest `Periscope-*-x86_64.AppImage` from [Releases](https://github.com/thedreamty/periscope/releases).
 2. Make it executable and launch:
 
 ```bash
@@ -292,136 +202,79 @@ chmod +x Periscope-*-x86_64.AppImage
 ./Periscope-*-x86_64.AppImage
 ```
 
-The AppImage bundles `periscope`, `scrcpy-server v5.1`, and `adb`. Host runtime libraries (`gtk4`, `libadwaita`, and GStreamer with `gst-plugin-gtk4`) are required on the desktop.
+### Build from Source
 
-Build an AppImage locally:
+Install dependencies for your distribution:
 
-```bash
-APPIMAGETOOL=/path/to/appimagetool-x86_64.AppImage ./packaging/appimage/build-appimage.sh
-```
+- **Arch / CachyOS:**
+  ```bash
+  sudo pacman -S --needed rust gtk4 libadwaita gstreamer gst-plugin-gtk4 gst-plugins-good gst-plugins-bad blueprint-compiler glib2 android-tools scrcpy android-udev
+  ```
+- **Fedora:**
+  ```bash
+  sudo dnf install rust cargo gtk4-devel libadwaita-devel gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugin-gtk4 blueprint-compiler glib2-devel android-tools scrcpy
+  ```
+- **Ubuntu / Debian (24.04+):**
+  ```bash
+  sudo apt install build-essential pkg-config cargo rustc libgtk-4-dev libadwaita-1-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-gtk4 blueprint-compiler libglib2.0-dev-bin adb
+  ```
 
-### Option 2: Build from Source
-
-#### 1. Install Dependencies
-
-**Arch Linux / CachyOS**
-
-```bash
-sudo pacman -S --needed rust gtk4 libadwaita gstreamer gst-plugin-gtk4 \
-  gst-plugins-good gst-plugins-bad blueprint-compiler glib2 android-tools scrcpy android-udev
-```
-
-**Fedora**
-
-```bash
-sudo dnf install rust cargo gtk4-devel libadwaita-devel \
-  gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugin-gtk4 \
-  blueprint-compiler glib2-devel android-tools scrcpy
-```
-
-**Ubuntu / Debian (24.04+)**
-
-```bash
-sudo apt install build-essential pkg-config cargo rustc libgtk-4-dev libadwaita-1-dev \
-  libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-gtk4 \
-  blueprint-compiler libglib2.0-dev-bin adb
-```
-
-> If `adb` or `scrcpy-server v5.1` is missing or broken, Periscope automatically shows a **Components** section and downloads them in one click (SHA-256 verified) into `~/.local/share/periscope/`.
-
-#### 2. Clone and Run
+Then clone and install:
 
 ```bash
 git clone https://github.com/thedreamty/periscope.git
 cd periscope
-cargo run --release
-```
-
-#### 3. (Optional) Install to `~/.local` (app menu + icon)
-
-```bash
 ./scripts/install.sh --source
 ```
+
+> If `adb` or `scrcpy-server` is missing, Periscope will show a **Download** button automatically on startup.
 
 ### Uninstall
 
 ```bash
-# From a cloned repository (keeps saved settings):
+# Remove app (keep settings):
 ./scripts/uninstall.sh
 
-# Full removal including ~/.config/periscope:
+# Remove everything including settings:
 ./scripts/uninstall.sh --purge
 
-# Or standalone without cloning:
+# Without cloning the repository:
 curl -fsSL https://raw.githubusercontent.com/thedreamty/periscope/main/scripts/uninstall.sh | bash
 ```
 
-## First Connection
+## Getting Started
 
 ### USB
-1. On your phone: **Settings → About phone** → tap **Build number** 7 times.
-2. Enable **Settings → Developer options → USB debugging**.
-3. Connect a data-capable USB cable and tap **Allow USB debugging** on the phone screen.
-4. Click **Mirror** under the **USB** section in Periscope.
+1. On your phone, open **Settings → About phone** and tap **Build number** 7 times.
+2. Turn on **Settings → Developer options → USB debugging**.
+3. Plug in a data-capable cable and approve the prompt on your phone.
+4. Click **Mirror** in Periscope.
 
-### Wi-Fi (`adb tcpip`)
+### Wi-Fi (one-time cable setup)
 1. Connect your phone over USB.
-2. In the **Wi-Fi** card on the main screen, verify the port (default `5555`) and auto-detected IP.
-3. Click **Open Port** — once connected, you can unplug the cable.
+2. Click **Open Port** in the **Wi-Fi** section on the main screen.
+3. Once connected, you can unplug the cable.
 
 ### QR Code (Android 11+, no cable)
 1. Click **IP / QR…** in Periscope.
 2. On your phone: **Developer options → Wireless debugging → Pair device with QR code** *(same Wi-Fi network)*.
-3. Scan the code — Periscope runs `adb pair` and connects automatically via `adb mdns services`.
+3. Scan the code — your phone connects automatically.
 
-## Shortcuts & Actions
+## GNOME Quick Settings
 
-| Action | Result |
-| --- | --- |
-| `F11` | Toggle fullscreen |
-| Left click / drag | Touch down, move, and release |
-| Mouse wheel | Vertical & horizontal scroll |
-| Drop `.apk` | Install APK (`adb install -r`) |
-| Drop file | Push to `/sdcard/Download/` |
+Open **Preferences → General → GNOME Quick Settings → Add**.  
+A Periscope tile appears next to Wi-Fi and Bluetooth: click it to connect to your last phone, or open its arrow menu to choose a saved device. *(On Wayland, you may need to log out and back in once after adding it.)*
 
 ## Troubleshooting
 
-- **Device shows `No permissions` (Arch / CachyOS):** Install `android-udev` and replug the USB cable.
-- **Device shows `Unauthorized`:** Unlock the phone and confirm *Allow USB debugging*.
-- **No device over USB:** Make sure the cable supports data transfer, or click the Restart ADB icon in the header bar.
-- **`scrcpy-server` not found:** Install `scrcpy` or set **Preferences → Paths → scrcpy-server**.
-- **Video stays black:** Confirm `gst-plugin-gtk4` (`gtk4paintablesink`), `h264parse` / `h265parse`, and `decodebin3` are installed.
+- **`No permissions` (Arch / CachyOS):** install `android-udev` and replug the cable.
+- **`Unauthorized`:** unlock your phone and approve USB debugging.
+- **Phone not showing up:** make sure the cable supports data transfer, then try the restart icon in the top bar.
+- **Black screen:** verify `gst-plugin-gtk4` and standard GStreamer video plugins are installed.
 
-## Architecture
+## More
 
-```text
-periscope/
-├── crates/
-│   ├── scrcpy-proto/     # Pure Rust scrcpy-server v5.1 wire protocol (zero GUI deps)
-│   ├── adb/              # Async Tokio wrapper around adb (devices, tcpip, mdns, install)
-│   └── app/              # GTK4 + Libadwaita UI, GStreamer playback/recording, QR, updater
-├── docs/screenshots/     # Screenshots used in README
-├── packaging/
-│   └── appimage/         # AppRun entrypoint and AppImage packaging script
-└── .github/workflows/    # CI tests/clippy + automated AppImage release workflow
-```
-
-## Checks
-
-```bash
-cargo fmt --all -- --check
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-```
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Credits
-
-Built on the protocol and unmodified upstream `scrcpy-server` from [Genymobile/scrcpy](https://github.com/Genymobile/scrcpy) (Apache-2.0).
-
-## License
-
-MIT &copy; [Dreamty](LICENSE)
+- Release history: [CHANGELOG.md](CHANGELOG.md)
+- Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Powered by [Genymobile/scrcpy](https://github.com/Genymobile/scrcpy)
+- License: MIT &copy; [Dreamty](LICENSE)
