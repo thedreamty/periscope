@@ -55,7 +55,7 @@
 - **Перетаскивание файлов** — перетащите `.apk` на экран, чтобы установить приложение, или любой другой файл, чтобы отправить его в «Загрузки» на телефоне.
 - **Кнопка в верхнем меню GNOME** — включается в настройках за один клик: запускает последний телефон или даёт выбрать из недавних.
 - **Пресеты и отдельные настройки** — готовые режимы (*Баланс*, *Игры*, *Экран выкл*, *Презентация*, *Камера*, *Вирт. экран*), заряд батареи в списке и свои настройки под каждый телефон.
-- **Автопроверка всего нужного** — если не хватает компонентов для работы, приложение само предложит скачать их одной кнопкой. Плюс проверка обновлений и русский/английский интерфейс.
+- **Автопроверка и обновления** — если не хватает компонентов для работы, приложение само предложит скачать их одной кнопкой. В AppImage обновления тоже ставятся прямо из приложения в один клик, есть русский и английский интерфейс.
 
 ## Установка
 
@@ -180,7 +180,7 @@ curl -fsSL https://raw.githubusercontent.com/thedreamty/periscope/main/scripts/u
 - **Drag and drop** — drop an `.apk` onto the phone screen to install it, or drop any other file to send it to `Downloads`.
 - **GNOME Quick Settings button** — add a toggle to the top-right system menu in one click to jump straight to your last phone or pick from recent devices.
 - **Presets & per-device settings** — pick from *Balanced*, *Gaming*, *Screen Off*, *Presentation*, *Camera*, or *Virtual Display*, see battery percentage, and save separate settings per phone.
-- **Automatic setup & updates** — if phone helper tools are missing or broken, Periscope offers to download them in one click. Includes update checking and English / Russian languages.
+- **Automatic setup & updates** — if phone helper tools are missing or broken, Periscope offers to download them in one click. AppImage installs can also update themselves right inside the app, with English and Russian languages.
 
 ## Installation
 

@@ -13,7 +13,9 @@ function getSettingsPath() {
     return GLib.build_filenamev([configHome, 'periscope', 'settings.json']);
 }
 
-function getPeriscopeBin() {
+function getPeriscopeBin(settings) {
+    if (settings.app_executable && GLib.file_test(settings.app_executable, GLib.FileTest.IS_EXECUTABLE))
+        return settings.app_executable;
     const localBin = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'periscope']);
     if (GLib.file_test(localBin, GLib.FileTest.IS_EXECUTABLE))
         return localBin;
@@ -25,15 +27,16 @@ function readSettings() {
     try {
         const [ok, bytes] = GLib.file_get_contents(path);
         if (!ok)
-            return {language: 'Auto', recent_devices: []};
+            return {language: 'Auto', recent_devices: [], app_executable: null};
         const text = new TextDecoder('utf-8').decode(bytes);
         const parsed = JSON.parse(text);
         return {
             language: parsed.language ?? 'Auto',
             recent_devices: Array.isArray(parsed.recent_devices) ? parsed.recent_devices : [],
+            app_executable: typeof parsed.app_executable === 'string' ? parsed.app_executable : null,
         };
     } catch (_e) {
-        return {language: 'Auto', recent_devices: []};
+        return {language: 'Auto', recent_devices: [], app_executable: null};
     }
 }
 
@@ -46,12 +49,20 @@ function isRussian(settings) {
     return env.toLowerCase().startsWith('ru');
 }
 
-function launchPeriscope(args) {
+function launchPeriscope(args, settings) {
+    const ru = isRussian(settings);
     try {
-        const argv = [getPeriscopeBin(), ...args];
+        const bin = getPeriscopeBin(settings);
+        const argv = [bin, ...args];
         Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE);
     } catch (e) {
         logError(e, 'Periscope Quick Connect failed to launch periscope');
+        Main.notify(
+            'Periscope',
+            ru
+                ? 'Не удалось запустить Periscope. Откройте приложение один раз вручную.'
+                : 'Could not launch Periscope. Open the app once manually.'
+        );
     }
 }
 
@@ -68,7 +79,7 @@ class PeriscopeToggle extends QuickMenuToggle {
 
         this.connect('clicked', () => {
             Main.panel.closeQuickSettings();
-            launchPeriscope(['--connect-last']);
+            launchPeriscope(['--connect-last'], readSettings());
         });
 
         this.menu.connect('open-state-changed', (_menu, isOpen) => {
@@ -99,7 +110,7 @@ class PeriscopeToggle extends QuickMenuToggle {
                 const item = new PopupMenu.PopupMenuItem(`${label}  ·  ${transport}`);
                 item.connect('activate', () => {
                     Main.panel.closeQuickSettings();
-                    launchPeriscope(['--connect', dev.serial]);
+                    launchPeriscope(['--connect', dev.serial], readSettings());
                 });
                 this.menu.addMenuItem(item);
             }
@@ -116,7 +127,7 @@ class PeriscopeToggle extends QuickMenuToggle {
         const openItem = new PopupMenu.PopupMenuItem(ru ? 'Открыть Periscope' : 'Open Periscope');
         openItem.connect('activate', () => {
             Main.panel.closeQuickSettings();
-            launchPeriscope([]);
+            launchPeriscope([], readSettings());
         });
         this.menu.addMenuItem(openItem);
     }

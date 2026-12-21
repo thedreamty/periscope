@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.4 — 2026-12-21
+
+- **One-click app updates** — when running the AppImage, Periscope can now download, verify, replace itself, and restart right from the notification or Preferences (no more manual downloading).
+- **More reliable helper downloads** — downloading `adb` and `scrcpy-server` now shows progress, keeps errors visible, works across more Linux setups, and resets an old background `adb` automatically.
+- **Fixed quick-connect button** — GNOME Quick Settings now remembers where your AppImage lives and notifies you if launching fails, and connecting over Wi-Fi checks and reports errors clearly.
+- **Fixed notifications in Preferences** — download messages inside Preferences now appear right on screen instead of behind the dialog.
+
 ## v0.1.3 — 2026-12-21
 
 - **Better mouse control** — right-click goes Back, middle-click goes Home (can be turned off in Preferences), scrolling follows the cursor, and drags no longer get stuck when moving past the window edge.

@@ -55,6 +55,12 @@
   <url type="vcs-browser">https://github.com/thedreamty/periscope</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.4" date="2026-12-21">
+      <url type="details">https://github.com/thedreamty/periscope/releases/tag/v0.1.4</url>
+      <description>
+        <p>One-click AppImage self-updates, more reliable adb and scrcpy-server downloads with built-in checksum verification, and fixes for GNOME Quick Settings launching and Preferences notifications.</p>
+      </description>
+    </release>
     <release version="0.1.3" date="2026-12-21">
       <url type="details">https://github.com/thedreamty/periscope/releases/tag/v0.1.3</url>
       <description>

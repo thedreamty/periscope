@@ -321,6 +321,7 @@ pub struct AppSettings {
     pub adb_path: String,
     pub device_profiles: BTreeMap<String, DeviceProfile>,
     pub recent_devices: Vec<RecentDevice>,
+    pub app_executable: Option<String>,
 }
 
 impl Default for AppSettings {
@@ -348,6 +349,7 @@ impl Default for AppSettings {
             adb_path: "adb".into(),
             device_profiles: BTreeMap::new(),
             recent_devices: Vec::new(),
+            app_executable: detect_app_executable(),
         }
     }
 }
@@ -375,6 +377,12 @@ impl AppSettings {
         }
         if let Some(resolved) = deps::check_adb(&settings.adb_path).resolved_path() {
             settings.adb_path = resolved.to_string();
+        }
+        if let Some(exe) = detect_app_executable() {
+            if settings.app_executable.as_deref() != Some(exe.as_str()) {
+                settings.app_executable = Some(exe);
+                settings.save();
+            }
         }
         settings
     }
@@ -465,6 +473,22 @@ pub fn detect_scrcpy_server() -> String {
     deps::managed_scrcpy_server_path()
         .to_string_lossy()
         .to_string()
+}
+
+/// Detect the real executable path to store for GNOME Quick Settings (prefers `$APPIMAGE`).
+pub fn detect_app_executable() -> Option<String> {
+    if let Some(appimage) = std::env::var_os("APPIMAGE") {
+        let p = PathBuf::from(appimage);
+        if p.is_file() {
+            return Some(p.to_string_lossy().to_string());
+        }
+    }
+    let exe = std::env::current_exe().ok()?;
+    let exe_str = exe.to_string_lossy().to_string();
+    if exe_str.starts_with("/tmp/.mount_") || !exe.is_file() {
+        return None;
+    }
+    Some(exe_str)
 }
 
 #[cfg(test)]
