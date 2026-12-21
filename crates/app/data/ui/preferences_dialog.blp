@@ -156,10 +156,26 @@ Adw.PreferencesDialog preferences_dialog {
 
       Adw.EntryRow server_path_row {
         title: "scrcpy-server";
+
+        [suffix]
+        Button download_server_button {
+          icon-name: "folder-download-symbolic";
+          tooltip-text: "Download";
+          valign: center;
+          styles ["flat", "circular"]
+        }
       }
 
       Adw.EntryRow adb_path_row {
         title: "adb";
+
+        [suffix]
+        Button download_adb_button {
+          icon-name: "folder-download-symbolic";
+          tooltip-text: "Download";
+          valign: center;
+          styles ["flat", "circular"]
+        }
       }
     }
   }

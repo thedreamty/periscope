@@ -55,6 +55,12 @@
   <url type="vcs-browser">https://github.com/thedreamty/periscope</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.2" date="2026-12-21">
+      <url type="details">https://github.com/thedreamty/periscope/releases/tag/v0.1.2</url>
+      <description>
+        <p>Automatic dependency check and one-click download for standalone adb and scrcpy-server v5.1 (with SHA-256 verification), plus portable Google platform-tools adb bundled in AppImage.</p>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-12-20">
       <url type="details">https://github.com/thedreamty/periscope/releases/tag/v0.1.1</url>
       <description>

@@ -133,7 +133,7 @@ sudo apt install build-essential pkg-config cargo rustc libgtk-4-dev libadwaita-
   blueprint-compiler libglib2.0-dev-bin adb
 ```
 
-> Если в репозитории вашего дистрибутива старый `scrcpy`, скачайте `scrcpy-server-v5.1` из [релизов Genymobile/scrcpy](https://github.com/Genymobile/scrcpy/releases/tag/v5.1) и укажите путь к нему в **Настройки → Пути → scrcpy-server**.
+> Если `adb` или `scrcpy-server v5.1` отсутствуют или сломаны, Periscope сам покажет блок **Компоненты** и скачает их в один клик (с проверкой SHA-256) в `~/.local/share/periscope/`.
 
 #### 2. Склонируйте и запустите
 
@@ -327,7 +327,7 @@ sudo apt install build-essential pkg-config cargo rustc libgtk-4-dev libadwaita-
   blueprint-compiler libglib2.0-dev-bin adb
 ```
 
-> If your distribution ships an older `scrcpy`, download `scrcpy-server-v5.1` from [Genymobile/scrcpy releases](https://github.com/Genymobile/scrcpy/releases/tag/v5.1) and set its path in **Preferences → Paths → scrcpy-server**.
+> If `adb` or `scrcpy-server v5.1` is missing or broken, Periscope automatically shows a **Components** section and downloads them in one click (SHA-256 verified) into `~/.local/share/periscope/`.
 
 #### 2. Clone and Run
 

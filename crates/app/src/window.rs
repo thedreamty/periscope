@@ -20,6 +20,7 @@ use periscope_scrcpy_proto::{
 };
 
 use crate::config::{AppSettings, AudioMode, DeviceProfile, Preset, RecordFormat};
+use crate::deps::{self, DepStatus};
 use crate::i18n::{self, device_count_label, tr, Language};
 use crate::keymap::key_event_to_control;
 use crate::media::{AudioPipeline, RecorderPipeline, VideoPipeline};
@@ -175,6 +176,16 @@ struct InlineTcpipUi {
     serials: Rc<RefCell<Vec<String>>>,
 }
 
+#[derive(Clone)]
+struct DepsUi {
+    group: adw::PreferencesGroup,
+    download_all_button: gtk4::Button,
+    adb_row: adw::ActionRow,
+    adb_button: gtk4::Button,
+    server_row: adw::ActionRow,
+    server_button: gtk4::Button,
+}
+
 fn device_state_label(state: &DeviceState) -> &str {
     match state {
         DeviceState::Online => tr("Ready", "Готово"),
@@ -300,6 +311,20 @@ impl PeriscopeWindow {
         let dev_builder =
             gtk4::Builder::from_resource(&format!("{RESOURCE_PREFIX}/ui/devices_view.ui"));
         let devices_view: adw::ToolbarView = dev_builder.object("devices_view").unwrap();
+        let deps_ui = DepsUi {
+            group: dev_builder.object("deps_group").unwrap(),
+            download_all_button: dev_builder.object("deps_download_all_button").unwrap(),
+            adb_row: dev_builder.object("dep_adb_row").unwrap(),
+            adb_button: dev_builder.object("dep_adb_button").unwrap(),
+            server_row: dev_builder.object("dep_server_row").unwrap(),
+            server_button: dev_builder.object("dep_server_button").unwrap(),
+        };
+        deps_ui.group.set_title(tr("Components", "Компоненты"));
+        deps_ui
+            .download_all_button
+            .set_label(tr("Download All", "Скачать всё"));
+        deps_ui.adb_button.set_label(tr("Download", "Скачать"));
+        deps_ui.server_button.set_label(tr("Download", "Скачать"));
         let presets_box: gtk4::FlowBox = dev_builder.object("presets_box").unwrap();
         let usb_group: adw::PreferencesGroup = dev_builder.object("usb_group").unwrap();
         let usb_list: gtk4::ListBox = dev_builder.object("usb_list").unwrap();
@@ -490,6 +515,11 @@ impl PeriscopeWindow {
                 let session_ui = session_ui.clone();
                 let slot_weak = slot_weak.clone();
 
+                let adb_is_ok = deps::check_adb(&state.borrow().settings.adb_path).is_ok();
+                if !adb_is_ok {
+                    return;
+                }
+
                 glib::spawn_future_local(async move {
                     let Ok(result) = rx.recv().await else {
                         return;
@@ -577,6 +607,53 @@ impl PeriscopeWindow {
                     toast_overlay.clone(),
                     ui_refresh.clone(),
                     None,
+                );
+            });
+        }
+
+        update_deps_banner(&state, &deps_ui);
+        {
+            let state_c = state.clone();
+            let deps_c = deps_ui.clone();
+            let toast_c = toast_overlay.clone();
+            let refresh_c = ui_refresh.clone();
+            deps_ui.adb_button.connect_clicked(move |btn| {
+                download_adb_action(
+                    btn.clone(),
+                    state_c.clone(),
+                    deps_c.clone(),
+                    toast_c.clone(),
+                    Some(refresh_c.clone()),
+                    None,
+                );
+            });
+        }
+        {
+            let state_c = state.clone();
+            let deps_c = deps_ui.clone();
+            let toast_c = toast_overlay.clone();
+            deps_ui.server_button.connect_clicked(move |btn| {
+                download_server_action(
+                    btn.clone(),
+                    state_c.clone(),
+                    deps_c.clone(),
+                    toast_c.clone(),
+                    None,
+                );
+            });
+        }
+        {
+            let state_c = state.clone();
+            let deps_c = deps_ui.clone();
+            let toast_c = toast_overlay.clone();
+            let refresh_c = ui_refresh.clone();
+            deps_ui.download_all_button.connect_clicked(move |btn| {
+                download_all_missing_action(
+                    btn.clone(),
+                    state_c.clone(),
+                    deps_c.clone(),
+                    toast_c.clone(),
+                    refresh_c.clone(),
                 );
             });
         }
@@ -915,9 +992,17 @@ impl PeriscopeWindow {
             .activate({
                 let window = window.clone();
                 let state = state.clone();
+                let deps_ui = deps_ui.clone();
                 let toast_overlay = session_ui.toast_overlay.clone();
+                let ui_refresh = ui_refresh.clone();
                 move |_, _, _| {
-                    open_preferences_dialog(&window, state.clone(), toast_overlay.clone())
+                    open_preferences_dialog(
+                        &window,
+                        state.clone(),
+                        deps_ui.clone(),
+                        toast_overlay.clone(),
+                        ui_refresh.clone(),
+                    )
                 }
             })
             .build();
@@ -2044,7 +2129,9 @@ impl ProfileWidgets {
 fn open_preferences_dialog(
     parent: &adw::ApplicationWindow,
     state: Rc<RefCell<AppState>>,
+    deps_ui: DepsUi,
     toast_overlay: adw::ToastOverlay,
+    ui_refresh: RefreshFn,
 ) {
     let builder =
         gtk4::Builder::from_resource(&format!("{RESOURCE_PREFIX}/ui/preferences_dialog.ui"));
@@ -2142,7 +2229,44 @@ fn open_preferences_dialog(
     let paths_group: adw::PreferencesGroup = builder.object("paths_group").unwrap();
     paths_group.set_title(tr("Paths", "Пути"));
     let server_path_row: adw::EntryRow = builder.object("server_path_row").unwrap();
+    let download_server_button: gtk4::Button = builder.object("download_server_button").unwrap();
+    download_server_button.set_tooltip_text(Some(tr("Download", "Скачать")));
     let adb_path_row: adw::EntryRow = builder.object("adb_path_row").unwrap();
+    let download_adb_button: gtk4::Button = builder.object("download_adb_button").unwrap();
+    download_adb_button.set_tooltip_text(Some(tr("Download", "Скачать")));
+
+    {
+        let state_c = state.clone();
+        let deps_c = deps_ui.clone();
+        let toast_c = toast_overlay.clone();
+        let row_c = server_path_row.clone();
+        download_server_button.connect_clicked(move |btn| {
+            download_server_action(
+                btn.clone(),
+                state_c.clone(),
+                deps_c.clone(),
+                toast_c.clone(),
+                Some(row_c.clone()),
+            );
+        });
+    }
+    {
+        let state_c = state.clone();
+        let deps_c = deps_ui.clone();
+        let toast_c = toast_overlay.clone();
+        let refresh_c = ui_refresh.clone();
+        let row_c = adb_path_row.clone();
+        download_adb_button.connect_clicked(move |btn| {
+            download_adb_action(
+                btn.clone(),
+                state_c.clone(),
+                deps_c.clone(),
+                toast_c.clone(),
+                Some(refresh_c.clone()),
+                Some(row_c.clone()),
+            );
+        });
+    }
 
     let widgets = ProfileWidgets {
         video_codec_row,
@@ -2251,6 +2375,9 @@ fn open_preferences_dialog(
         st.settings.save();
         drop(st);
 
+        update_deps_banner(&state, &deps_ui);
+        ui_refresh();
+
         if new_lang != initial_lang {
             show_toast(
                 &toast_overlay,
@@ -2333,6 +2460,215 @@ fn trigger_update_check(
 fn show_toast(overlay: &adw::ToastOverlay, message: &str) {
     let toast = adw::Toast::builder().title(message).timeout(3).build();
     overlay.add_toast(toast);
+}
+
+fn update_deps_banner(state: &Rc<RefCell<AppState>>, ui: &DepsUi) {
+    let report = {
+        let mut st = state.borrow_mut();
+        let r = deps::check_all(&st.settings.adb_path, &st.settings.scrcpy_server_path);
+        let mut changed = false;
+        if let Some(resolved) = r.adb.resolved_path() {
+            if st.settings.adb_path != resolved {
+                st.settings.adb_path = resolved.to_string();
+                changed = true;
+            }
+        }
+        if let Some(resolved) = r.scrcpy_server.resolved_path() {
+            if st.settings.scrcpy_server_path != resolved {
+                st.settings.scrcpy_server_path = resolved.to_string();
+                changed = true;
+            }
+        }
+        if changed {
+            st.settings.save();
+        }
+        r
+    };
+
+    if report.all_ok() {
+        ui.group.set_visible(false);
+        return;
+    }
+
+    let adb_bad = !report.adb.is_ok();
+    let srv_bad = !report.scrcpy_server.is_ok();
+
+    ui.group.set_visible(true);
+    ui.download_all_button.set_visible(adb_bad && srv_bad);
+
+    ui.adb_row.set_visible(adb_bad);
+    match &report.adb {
+        DepStatus::Broken { reason, .. } => {
+            ui.adb_row.set_subtitle(reason);
+        }
+        DepStatus::Missing => {
+            ui.adb_row.set_subtitle(tr("Not found", "Не найден"));
+        }
+        DepStatus::Ok(_) => {}
+    }
+
+    ui.server_row.set_visible(srv_bad);
+    if srv_bad {
+        ui.server_row.set_subtitle(tr("Not found", "Не найден"));
+    }
+}
+
+fn download_adb_action(
+    btn: gtk4::Button,
+    state: Rc<RefCell<AppState>>,
+    deps_ui: DepsUi,
+    toast_overlay: adw::ToastOverlay,
+    ui_refresh: Option<RefreshFn>,
+    entry_row: Option<adw::EntryRow>,
+) {
+    btn.set_sensitive(false);
+    let rt = state.borrow().rt.clone();
+    let (tx, rx) = async_channel::bounded(1);
+    rt.spawn(async move {
+        let res = deps::download_adb().await;
+        let _ = tx.send(res).await;
+    });
+
+    glib::spawn_future_local(async move {
+        btn.set_sensitive(true);
+        match rx.recv().await {
+            Ok(Ok(path)) => {
+                {
+                    let mut st = state.borrow_mut();
+                    st.settings.adb_path = path.clone();
+                    st.settings.save();
+                }
+                if let Some(row) = entry_row {
+                    row.set_text(&path);
+                }
+                update_deps_banner(&state, &deps_ui);
+                if let Some(refresh) = ui_refresh {
+                    refresh();
+                }
+                show_toast(&toast_overlay, tr("adb installed", "adb установлен"));
+            }
+            Ok(Err(err)) => show_toast(&toast_overlay, &format!("adb: {err}")),
+            Err(_) => {}
+        }
+    });
+}
+
+fn download_server_action(
+    btn: gtk4::Button,
+    state: Rc<RefCell<AppState>>,
+    deps_ui: DepsUi,
+    toast_overlay: adw::ToastOverlay,
+    entry_row: Option<adw::EntryRow>,
+) {
+    btn.set_sensitive(false);
+    let rt = state.borrow().rt.clone();
+    let (tx, rx) = async_channel::bounded(1);
+    rt.spawn(async move {
+        let res = deps::download_scrcpy_server().await;
+        let _ = tx.send(res).await;
+    });
+
+    glib::spawn_future_local(async move {
+        btn.set_sensitive(true);
+        match rx.recv().await {
+            Ok(Ok(path)) => {
+                {
+                    let mut st = state.borrow_mut();
+                    st.settings.scrcpy_server_path = path.clone();
+                    st.settings.save();
+                }
+                if let Some(row) = entry_row {
+                    row.set_text(&path);
+                }
+                update_deps_banner(&state, &deps_ui);
+                show_toast(
+                    &toast_overlay,
+                    tr("scrcpy-server installed", "scrcpy-server установлен"),
+                );
+            }
+            Ok(Err(err)) => show_toast(&toast_overlay, &format!("scrcpy-server: {err}")),
+            Err(_) => {}
+        }
+    });
+}
+
+fn download_all_missing_action(
+    btn: gtk4::Button,
+    state: Rc<RefCell<AppState>>,
+    deps_ui: DepsUi,
+    toast_overlay: adw::ToastOverlay,
+    ui_refresh: RefreshFn,
+) {
+    let (need_adb, need_server, rt) = {
+        let st = state.borrow();
+        let report = deps::check_all(&st.settings.adb_path, &st.settings.scrcpy_server_path);
+        (
+            !report.adb.is_ok(),
+            !report.scrcpy_server.is_ok(),
+            st.rt.clone(),
+        )
+    };
+    if !need_adb && !need_server {
+        update_deps_banner(&state, &deps_ui);
+        return;
+    }
+
+    btn.set_sensitive(false);
+    deps_ui.adb_button.set_sensitive(false);
+    deps_ui.server_button.set_sensitive(false);
+
+    let (tx, rx) = async_channel::bounded(1);
+    rt.spawn(async move {
+        let adb_res = if need_adb {
+            Some(deps::download_adb().await)
+        } else {
+            None
+        };
+        let srv_res = if need_server {
+            Some(deps::download_scrcpy_server().await)
+        } else {
+            None
+        };
+        let _ = tx.send((adb_res, srv_res)).await;
+    });
+
+    glib::spawn_future_local(async move {
+        btn.set_sensitive(true);
+        deps_ui.adb_button.set_sensitive(true);
+        deps_ui.server_button.set_sensitive(true);
+
+        let Ok((adb_res, srv_res)) = rx.recv().await else {
+            return;
+        };
+        let mut errors = Vec::new();
+        {
+            let mut st = state.borrow_mut();
+            if let Some(res) = adb_res {
+                match res {
+                    Ok(path) => st.settings.adb_path = path,
+                    Err(e) => errors.push(format!("adb: {e}")),
+                }
+            }
+            if let Some(res) = srv_res {
+                match res {
+                    Ok(path) => st.settings.scrcpy_server_path = path,
+                    Err(e) => errors.push(format!("scrcpy-server: {e}")),
+                }
+            }
+            st.settings.save();
+        }
+        update_deps_banner(&state, &deps_ui);
+        ui_refresh();
+
+        if errors.is_empty() {
+            show_toast(
+                &toast_overlay,
+                tr("Components installed", "Компоненты установлены"),
+            );
+        } else {
+            show_toast(&toast_overlay, &errors.join(" · "));
+        }
+    });
 }
 
 fn save_screenshot(png_bytes: &[u8]) -> Result<PathBuf, std::io::Error> {

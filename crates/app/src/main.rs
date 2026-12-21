@@ -1,4 +1,5 @@
 mod config;
+mod deps;
 mod i18n;
 mod keymap;
 mod media;

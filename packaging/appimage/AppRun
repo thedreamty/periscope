@@ -3,7 +3,8 @@ set -euo pipefail
 
 HERE="$(dirname "$(readlink -f "$0")")"
 export APPDIR="$HERE"
-export PATH="$HERE/usr/bin${PATH:+:$PATH}"
+# Prefer working system tools when available, fall back to bundled portable adb.
+export PATH="${PATH:+$PATH:}$HERE/usr/bin"
 export XDG_DATA_DIRS="$HERE/usr/share${XDG_DATA_DIRS:+:$XDG_DATA_DIRS:/usr/local/share:/usr/share}"
 export LD_LIBRARY_PATH="$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 

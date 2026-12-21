@@ -7,7 +7,13 @@ ARCH="$(uname -m)"
 APPDIR="$ROOT/target/AppDir"
 DIST_DIR="$ROOT/dist"
 APP_ID="io.github.thedreamty.Periscope"
+
+PLATFORM_TOOLS_URL="https://dl.google.com/android/repository/platform-tools_r37.0.4-linux.zip"
+PLATFORM_TOOLS_SHA256="dc3b78d8707b2163a510bc6a4715315e7735df71282d5112544fceeb96ad9ec8"
+
 SCRCPY_VERSION="v5.1"
+SCRCPY_SERVER_URL="https://github.com/Genymobile/scrcpy/releases/download/${SCRCPY_VERSION}/scrcpy-server-${SCRCPY_VERSION}"
+SCRCPY_SERVER_SHA256="7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739"
 
 echo "==> Building Periscope v${VERSION} (${ARCH})..."
 (cd "$ROOT" && cargo build --release --bin periscope)
@@ -16,6 +22,7 @@ echo "==> Assembling AppDir at ${APPDIR}..."
 rm -rf "$APPDIR"
 mkdir -p \
   "$APPDIR/usr/bin" \
+  "$APPDIR/usr/lib64" \
   "$APPDIR/usr/share/applications" \
   "$APPDIR/usr/share/metainfo" \
   "$APPDIR/usr/share/icons/hicolor/scalable/apps" \
@@ -39,22 +46,34 @@ cp "$ROOT/crates/app/data/${APP_ID}.svg" \
   "$APPDIR/${APP_ID}.svg"
 ln -sf "${APP_ID}.svg" "$APPDIR/.DirIcon"
 
-# Bundle adb if available on the build host.
-if command -v adb >/dev/null 2>&1; then
-  echo "==> Bundling adb: $(command -v adb)"
-  cp "$(command -v adb)" "$APPDIR/usr/bin/adb"
+# Bundle Google's standalone platform-tools adb (avoids distro libprotobuf/libabsl mismatches).
+TMP_DEPS="$(mktemp -d)"
+trap 'rm -rf "$TMP_DEPS"' EXIT
+
+echo "==> Downloading portable Android platform-tools adb..."
+curl -fsSL "$PLATFORM_TOOLS_URL" -o "$TMP_DEPS/platform-tools.zip"
+(cd "$TMP_DEPS" && printf '%s  %s\n' "$PLATFORM_TOOLS_SHA256" "platform-tools.zip" | sha256sum -c -)
+python3 - <<PY
+import zipfile
+with zipfile.ZipFile("${TMP_DEPS}/platform-tools.zip") as z:
+    for name in ("platform-tools/adb", "platform-tools/lib64/libc++.so"):
+        if name in z.namelist():
+            z.extract(name, "${TMP_DEPS}")
+PY
+install -m 755 "$TMP_DEPS/platform-tools/adb" "$APPDIR/usr/bin/adb"
+if [ -f "$TMP_DEPS/platform-tools/lib64/libc++.so" ]; then
+  install -m 644 "$TMP_DEPS/platform-tools/lib64/libc++.so" "$APPDIR/usr/lib64/libc++.so"
 fi
 
-# Bundle scrcpy-server (prefer local host copy, otherwise allow SCRCPY_SERVER_PATH).
+# Bundle scrcpy-server v5.1 with SHA-256 verification.
 SERVER_SRC="${SCRCPY_SERVER_PATH:-/usr/share/scrcpy/scrcpy-server}"
-if [ -f "$SERVER_SRC" ]; then
-  echo "==> Bundling scrcpy-server: ${SERVER_SRC}"
+if [ -f "$SERVER_SRC" ] && printf '%s  %s\n' "$SCRCPY_SERVER_SHA256" "$SERVER_SRC" | sha256sum -c - >/dev/null 2>&1; then
+  echo "==> Bundling verified host scrcpy-server: ${SERVER_SRC}"
   cp "$SERVER_SRC" "$APPDIR/usr/share/scrcpy/scrcpy-server"
 else
   echo "==> Downloading scrcpy-server ${SCRCPY_VERSION}..."
-  curl -fsSL \
-    "https://github.com/Genymobile/scrcpy/releases/download/${SCRCPY_VERSION}/scrcpy-server-${SCRCPY_VERSION}" \
-    -o "$APPDIR/usr/share/scrcpy/scrcpy-server"
+  curl -fsSL "$SCRCPY_SERVER_URL" -o "$APPDIR/usr/share/scrcpy/scrcpy-server"
+  printf '%s  %s\n' "$SCRCPY_SERVER_SHA256" "$APPDIR/usr/share/scrcpy/scrcpy-server" | sha256sum -c -
 fi
 
 OUT_IMAGE="${DIST_DIR}/Periscope-${VERSION}-${ARCH}.AppImage"

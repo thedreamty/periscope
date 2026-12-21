@@ -5,6 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::deps;
 use crate::i18n::{self, Language};
 
 const DEFAULT_SERVER_PATHS: &[&str] = &[
@@ -352,7 +353,17 @@ impl AppSettings {
         let Ok(content) = fs::read_to_string(&path) else {
             return Self::default();
         };
-        serde_json::from_str(&content).unwrap_or_default()
+        let mut settings: Self = serde_json::from_str(&content).unwrap_or_default();
+        // Auto-heal stale/missing paths (e.g. from previous AppImage mounts or fresh installs).
+        if let Some(resolved) =
+            deps::check_scrcpy_server(&settings.scrcpy_server_path).resolved_path()
+        {
+            settings.scrcpy_server_path = resolved.to_string();
+        }
+        if let Some(resolved) = deps::check_adb(&settings.adb_path).resolved_path() {
+            settings.adb_path = resolved.to_string();
+        }
+        settings
     }
 
     pub fn save(&self) {
@@ -411,16 +422,15 @@ impl AppSettings {
 }
 
 pub fn detect_scrcpy_server() -> String {
-    if let Some(appdir) = std::env::var_os("APPDIR") {
-        let bundled = PathBuf::from(appdir).join("usr/share/scrcpy/scrcpy-server");
-        if bundled.exists() {
-            return bundled.to_string_lossy().to_string();
-        }
+    if let Some(found) = deps::check_scrcpy_server("").resolved_path() {
+        return found.to_string();
     }
     for candidate in DEFAULT_SERVER_PATHS {
         if std::path::Path::new(candidate).exists() {
             return (*candidate).to_string();
         }
     }
-    "/usr/share/scrcpy/scrcpy-server".to_string()
+    deps::managed_scrcpy_server_path()
+        .to_string_lossy()
+        .to_string()
 }

@@ -46,6 +46,43 @@ Adw.ToolbarView devices_view {
         orientation: vertical;
         spacing: 24;
 
+        Adw.PreferencesGroup deps_group {
+          visible: false;
+          title: "Components";
+
+          [header-suffix]
+          Button deps_download_all_button {
+            visible: false;
+            label: "Download All";
+            valign: center;
+            styles ["suggested-action", "pill"]
+          }
+
+          Adw.ActionRow dep_adb_row {
+            visible: false;
+            title: "adb";
+
+            [suffix]
+            Button dep_adb_button {
+              label: "Download";
+              valign: center;
+              styles ["pill"]
+            }
+          }
+
+          Adw.ActionRow dep_server_row {
+            visible: false;
+            title: "scrcpy-server";
+
+            [suffix]
+            Button dep_server_button {
+              label: "Download";
+              valign: center;
+              styles ["pill"]
+            }
+          }
+        }
+
         Adw.PreferencesGroup usb_group {
           visible: false;
           title: "USB";
