@@ -3,113 +3,147 @@ using Adw 1;
 
 Adw.Dialog wireless_dialog {
   title: "Wi-Fi";
-  content-width: 400;
+  content-width: 420;
+  content-height: 540;
 
   child: Adw.ToolbarView {
     [top]
-    Adw.HeaderBar {}
+    Adw.HeaderBar {
+      title-widget: Adw.ViewSwitcher {
+        stack: wifi_stack;
+        policy: wide;
+      };
+    }
 
-    content: Adw.PreferencesPage {
-      Adw.PreferencesGroup tcpip_group {
-        title: "USB → TCP/IP";
+    content: Adw.ViewStack wifi_stack {
+      Adw.ViewStackPage qr_page {
+        name: "qr";
+        title: "QR / Code";
+        icon-name: "network-wireless-symbolic";
 
-        Adw.ComboRow tcpip_device_row {
-          title: "Device";
-        }
+        child: Adw.PreferencesPage {
+          Adw.PreferencesGroup qr_group {
+            title: "QR";
 
-        Adw.SpinRow tcpip_port_row {
-          title: "Port";
-          adjustment: Adjustment {
-            lower: 1024;
-            upper: 65535;
-            step-increment: 1;
-            page-increment: 100;
-            value: 5555;
-          };
-        }
+            Box {
+              orientation: vertical;
+              halign: center;
+              spacing: 10;
+              margin-top: 6;
+              margin-bottom: 6;
 
-        Adw.EntryRow tcpip_ip_row {
-          title: "IP";
-          text: "";
-        }
+              Box qr_container {
+                halign: center;
+                styles ["qr-frame"]
+              }
 
-        Adw.ActionRow tcpip_action_row {
-          title: "adb tcpip";
-
-          [suffix]
-          Button tcpip_enable_button {
-            label: "Open Port";
-            valign: center;
-            styles ["suggested-action"]
+              Label qr_status_label {
+                label: "Waiting…";
+                wrap: true;
+                justify: center;
+                styles ["dim-label", "caption"]
+              }
+            }
           }
-        }
+
+          Adw.PreferencesGroup pair_group {
+            title: "Pairing";
+
+            Adw.EntryRow pair_address_row {
+              title: "IP:port";
+              text: "";
+            }
+
+            Adw.EntryRow pair_code_row {
+              title: "Code";
+              text: "";
+              input-purpose: digits;
+            }
+
+            Adw.ActionRow pair_action_row {
+              title: "Android 11+";
+
+              [suffix]
+              Button pair_button {
+                label: "Pair";
+                valign: center;
+              }
+            }
+          }
+
+          Adw.PreferencesGroup connect_group {
+            title: "Connect";
+
+            Adw.EntryRow connect_address_row {
+              title: "IP:port";
+              text: "";
+              input-purpose: free_form;
+            }
+
+            Adw.ActionRow connect_action_row {
+              title: "TCP/IP";
+
+              [suffix]
+              Button connect_button {
+                label: "Connect";
+                valign: center;
+              }
+            }
+          }
+        };
       }
 
-      Adw.PreferencesGroup connect_group {
-        title: "Connect";
+      Adw.ViewStackPage usb_page {
+        name: "usb";
+        title: "Via USB";
+        icon-name: "phone-symbolic";
 
-        Adw.EntryRow connect_address_row {
-          title: "IP:port";
-          text: "";
-          input-purpose: free_form;
-        }
+        child: Adw.PreferencesPage {
+          Adw.PreferencesGroup tcpip_group {
+            title: "USB → Wi-Fi";
 
-        Adw.ActionRow connect_action_row {
-          title: "TCP/IP";
+            Adw.ComboRow tcpip_device_row {
+              title: "Device";
+            }
 
-          [suffix]
-          Button connect_button {
-            label: "Connect";
-            valign: center;
+            Adw.SpinRow tcpip_port_row {
+              title: "Port";
+              adjustment: Adjustment {
+                lower: 1024;
+                upper: 65535;
+                step-increment: 1;
+                page-increment: 100;
+                value: 5555;
+              };
+            }
+
+            Adw.EntryRow tcpip_ip_row {
+              title: "IP";
+              text: "";
+            }
+
+            Adw.ActionRow tcpip_action_row {
+              title: "TCP/IP";
+
+              [suffix]
+              Button tcpip_enable_button {
+                label: "Open Port";
+                valign: center;
+                styles ["suggested-action"]
+              }
+            }
           }
-        }
-      }
 
-      Adw.PreferencesGroup qr_group {
-        title: "QR";
+          Adw.PreferencesGroup no_usb_group {
+            visible: false;
 
-        Box {
-          orientation: vertical;
-          halign: center;
-          spacing: 10;
-          margin-top: 6;
-          margin-bottom: 6;
-
-          Box qr_container {
-            halign: center;
-            styles ["qr-frame"]
+            Adw.StatusPage no_usb_status {
+              icon-name: "phone-symbolic";
+              title: "No USB Device";
+              description: "Plug in your phone over USB first";
+            }
           }
-
-          Label qr_status_label {
-            label: "Waiting…";
-            styles ["dim-label", "caption"]
-          }
-        }
-      }
-
-      Adw.PreferencesGroup pair_group {
-        title: "Pairing";
-
-        Adw.EntryRow pair_address_row {
-          title: "IP:port";
-          text: "";
-        }
-
-        Adw.EntryRow pair_code_row {
-          title: "Code";
-          text: "";
-          input-purpose: digits;
-        }
-
-        Adw.ActionRow pair_action_row {
-          title: "Android 11+";
-
-          [suffix]
-          Button pair_button {
-            label: "Pair";
-            valign: center;
-          }
-        }
+        };
       }
     };
   };

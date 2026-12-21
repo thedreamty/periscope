@@ -5,5 +5,5 @@ pub mod device;
 pub mod error;
 
 pub use client::AdbClient;
-pub use device::{Device, DeviceState};
+pub use device::{group_devices, Device, DeviceGroup, DeviceState, WirelessKind};
 pub use error::AdbError;

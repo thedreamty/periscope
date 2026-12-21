@@ -123,85 +123,106 @@ impl Preset {
         }
     }
 
-    pub fn apply(self, settings: &mut AppSettings) {
-        settings.active_preset = self;
+    pub fn short_spec(self) -> &'static str {
+        match self {
+            Self::Balanced => "1600 · 60 fps",
+            Self::Gaming => "1280 · 120 fps",
+            Self::ScreenOff => i18n::tr("1600 · Screen off", "1600 · Экран выкл"),
+            Self::Presentation => i18n::tr("1920 · Touches", "1920 · Касания"),
+            Self::Camera => "1280 · 30 fps",
+            Self::VirtualDisplay => i18n::tr("1920 · New screen", "1920 · Новый экран"),
+        }
+    }
+
+    pub fn index(self) -> usize {
+        Self::all().iter().position(|&p| p == self).unwrap_or(0)
+    }
+
+    pub fn apply_to_profile(self, profile: &mut DeviceProfile) {
         match self {
             Self::Balanced => {
-                settings.video_codec = "h264".into();
-                settings.max_size = 1600;
-                settings.bitrate_mbps = 8;
-                settings.max_fps = 60;
-                settings.audio = true;
-                settings.turn_screen_off = false;
-                settings.stay_awake = false;
-                settings.show_touches = false;
-                settings.camera = false;
-                settings.virtual_display = false;
+                profile.video_codec = "h264".into();
+                profile.max_size = 1600;
+                profile.bitrate_mbps = 8;
+                profile.max_fps = 60;
+                profile.audio = true;
+                profile.turn_screen_off = false;
+                profile.stay_awake = false;
+                profile.show_touches = false;
+                profile.camera = false;
+                profile.virtual_display = false;
             }
             Self::Gaming => {
-                settings.video_codec = "h264".into();
-                settings.max_size = 1280;
-                settings.bitrate_mbps = 16;
-                settings.max_fps = 120;
-                settings.audio = true;
-                settings.turn_screen_off = true;
-                settings.stay_awake = true;
-                settings.show_touches = false;
-                settings.camera = false;
-                settings.virtual_display = false;
+                profile.video_codec = "h264".into();
+                profile.max_size = 1280;
+                profile.bitrate_mbps = 16;
+                profile.max_fps = 120;
+                profile.audio = true;
+                profile.turn_screen_off = true;
+                profile.stay_awake = true;
+                profile.show_touches = false;
+                profile.camera = false;
+                profile.virtual_display = false;
             }
             Self::ScreenOff => {
-                settings.video_codec = "h264".into();
-                settings.max_size = 1600;
-                settings.bitrate_mbps = 8;
-                settings.max_fps = 60;
-                settings.audio = true;
-                settings.turn_screen_off = true;
-                settings.stay_awake = true;
-                settings.show_touches = false;
-                settings.camera = false;
-                settings.virtual_display = false;
+                profile.video_codec = "h264".into();
+                profile.max_size = 1600;
+                profile.bitrate_mbps = 8;
+                profile.max_fps = 60;
+                profile.audio = true;
+                profile.turn_screen_off = true;
+                profile.stay_awake = true;
+                profile.show_touches = false;
+                profile.camera = false;
+                profile.virtual_display = false;
             }
             Self::Presentation => {
-                settings.video_codec = "h264".into();
-                settings.max_size = 1920;
-                settings.bitrate_mbps = 12;
-                settings.max_fps = 60;
-                settings.audio = false;
-                settings.turn_screen_off = false;
-                settings.stay_awake = true;
-                settings.show_touches = true;
-                settings.camera = false;
-                settings.virtual_display = false;
+                profile.video_codec = "h264".into();
+                profile.max_size = 1920;
+                profile.bitrate_mbps = 12;
+                profile.max_fps = 60;
+                profile.audio = false;
+                profile.turn_screen_off = false;
+                profile.stay_awake = true;
+                profile.show_touches = true;
+                profile.camera = false;
+                profile.virtual_display = false;
             }
             Self::Camera => {
-                settings.video_codec = "h264".into();
-                settings.max_size = 1280;
-                settings.bitrate_mbps = 10;
-                settings.max_fps = 30;
-                settings.audio = false;
-                settings.turn_screen_off = false;
-                settings.stay_awake = false;
-                settings.show_touches = false;
-                settings.camera = true;
-                settings.virtual_display = false;
+                profile.video_codec = "h264".into();
+                profile.max_size = 1280;
+                profile.bitrate_mbps = 10;
+                profile.max_fps = 30;
+                profile.audio = false;
+                profile.turn_screen_off = false;
+                profile.stay_awake = false;
+                profile.show_touches = false;
+                profile.camera = true;
+                profile.virtual_display = false;
             }
             Self::VirtualDisplay => {
-                settings.video_codec = "h264".into();
-                settings.max_size = 1920;
-                settings.bitrate_mbps = 12;
-                settings.max_fps = 60;
-                settings.audio = true;
-                settings.turn_screen_off = false;
-                settings.stay_awake = true;
-                settings.show_touches = false;
-                settings.camera = false;
-                settings.virtual_display = true;
-                if settings.virtual_display_size.trim().is_empty() {
-                    settings.virtual_display_size = "1280x720/240".into();
+                profile.video_codec = "h264".into();
+                profile.max_size = 1920;
+                profile.bitrate_mbps = 12;
+                profile.max_fps = 60;
+                profile.audio = true;
+                profile.turn_screen_off = false;
+                profile.stay_awake = true;
+                profile.show_touches = false;
+                profile.camera = false;
+                profile.virtual_display = true;
+                if profile.virtual_display_size.trim().is_empty() {
+                    profile.virtual_display_size = "1280x720/240".into();
                 }
             }
         }
+    }
+
+    pub fn apply(self, settings: &mut AppSettings) {
+        settings.active_preset = self;
+        let mut profile = settings.global_profile();
+        self.apply_to_profile(&mut profile);
+        settings.apply_global_profile(profile);
     }
 }
 
@@ -294,6 +315,8 @@ pub struct RecentDevice {
     pub name: String,
     pub is_wireless: bool,
     pub last_used: u64,
+    #[serde(default)]
+    pub hardware_serial: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -441,13 +464,33 @@ impl AppSettings {
             .unwrap_or_else(|| self.global_profile())
     }
 
-    /// Move or insert a device at the front of `recent_devices` (keeps up to 8 entries).
-    pub fn record_recent_device(&mut self, serial: &str, name: &str, is_wireless: bool) {
+    /// Move or insert a device at the front of `recent_devices` (deduplicates by hardware serial).
+    pub fn record_recent_device(
+        &mut self,
+        serial: &str,
+        name: &str,
+        is_wireless: bool,
+        hardware_serial: Option<&str>,
+    ) {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
-        self.recent_devices.retain(|d| d.serial != serial);
+        let hw = hardware_serial
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+        self.recent_devices.retain(|d| {
+            if d.serial == serial {
+                return false;
+            }
+            if let (Some(new_hw), Some(old_hw)) = (hw.as_deref(), d.hardware_serial.as_deref()) {
+                if new_hw == old_hw {
+                    return false;
+                }
+            }
+            true
+        });
         self.recent_devices.insert(
             0,
             RecentDevice {
@@ -455,6 +498,7 @@ impl AppSettings {
                 name: name.to_string(),
                 is_wireless,
                 last_used: now,
+                hardware_serial: hw,
             },
         );
         self.recent_devices.truncate(8);
@@ -498,12 +542,27 @@ mod tests {
     #[test]
     fn records_recent_devices_newest_first_without_duplicates() {
         let mut s = AppSettings::default();
-        s.record_recent_device("AAA", "Pixel 1", false);
-        s.record_recent_device("192.168.1.10:5555", "Pixel 2", true);
-        s.record_recent_device("AAA", "Pixel 1 Pro", false);
+        s.record_recent_device("AAA", "Pixel 1", false, Some("HW1"));
+        s.record_recent_device("192.168.1.10:5555", "Pixel 2", true, Some("HW2"));
+        s.record_recent_device("192.168.1.50:5555", "Pixel 1 Wi-Fi", true, Some("HW1"));
         assert_eq!(s.recent_devices.len(), 2);
-        assert_eq!(s.recent_devices[0].serial, "AAA");
-        assert_eq!(s.recent_devices[0].name, "Pixel 1 Pro");
+        assert_eq!(s.recent_devices[0].serial, "192.168.1.50:5555");
+        assert_eq!(s.recent_devices[0].name, "Pixel 1 Wi-Fi");
         assert_eq!(s.recent_devices[1].serial, "192.168.1.10:5555");
+    }
+
+    #[test]
+    fn applies_preset_to_individual_device_profile() {
+        let mut p = DeviceProfile::default();
+        Preset::Gaming.apply_to_profile(&mut p);
+        assert_eq!(p.max_fps, 120);
+        assert_eq!(p.bitrate_mbps, 16);
+        assert!(p.turn_screen_off);
+        assert!(!p.camera);
+
+        Preset::Camera.apply_to_profile(&mut p);
+        assert!(p.camera);
+        assert!(!p.audio);
+        assert_eq!(p.max_fps, 30);
     }
 }

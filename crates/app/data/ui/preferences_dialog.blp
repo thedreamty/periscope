@@ -11,8 +11,20 @@ Adw.PreferencesDialog preferences_dialog {
     Adw.PreferencesGroup profile_group {
       title: "Profile";
 
+      [header-suffix]
+      Button reset_profile_button {
+        visible: false;
+        label: "Reset";
+        valign: center;
+        styles ["flat", "destructive-action"]
+      }
+
       Adw.ComboRow profile_row {
-        title: "Target";
+        title: "Device";
+      }
+
+      Adw.ComboRow profile_preset_row {
+        title: "Preset";
       }
     }
 

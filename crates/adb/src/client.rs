@@ -154,6 +154,20 @@ impl AdbClient {
         Ok(())
     }
 
+    /// Query the device's hardware serial (`ro.serialno`) to merge USB and Wi-Fi transports.
+    pub async fn hardware_serial(&self, serial: &str) -> Option<String> {
+        let out = self
+            .run(&["-s", serial, "shell", "getprop", "ro.serialno"])
+            .await
+            .ok()?;
+        let val = out.trim();
+        if val.is_empty() {
+            None
+        } else {
+            Some(val.to_string())
+        }
+    }
+
     /// Query the device battery percentage if available.
     pub async fn battery_level(&self, serial: &str) -> Option<u8> {
         let out = self

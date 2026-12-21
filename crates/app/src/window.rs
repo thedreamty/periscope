@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -12,7 +12,7 @@ use gtk4::glib;
 use gtk4::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
-use periscope_adb::{AdbClient, Device, DeviceState};
+use periscope_adb::{group_devices, AdbClient, Device, DeviceGroup, DeviceState};
 use periscope_scrcpy_proto::keycodes::*;
 use periscope_scrcpy_proto::{
     AudioCodec, ControlMessage, CopyKey, KeyAction, MotionAction, MouseButtons, Position,
@@ -44,6 +44,7 @@ struct AppState {
     settings: AppSettings,
     rt: tokio::runtime::Handle,
     devices: Vec<Device>,
+    hw_serials: HashMap<String, String>,
     battery_levels: HashMap<String, u8>,
     session: Option<SessionHandle>,
     active_serial: Option<String>,
@@ -60,12 +61,30 @@ struct AppState {
     user_requested_disconnect: bool,
     reconnect_attempts: u8,
     preset_buttons: Vec<(Preset, gtk4::Button)>,
-    last_ip_fetched_for: Option<String>,
     pending_update: Option<SelfUpdateInfo>,
     update_ready_target: Option<PathBuf>,
 }
 
 impl AppState {
+    fn hw_serial_for(&self, serial: &str) -> Option<String> {
+        self.hw_serials
+            .get(serial)
+            .cloned()
+            .or_else(|| {
+                self.devices
+                    .iter()
+                    .find(|d| d.serial == serial)
+                    .and_then(Device::inferred_hw_serial)
+            })
+            .or_else(|| {
+                self.settings
+                    .recent_devices
+                    .iter()
+                    .find(|d| d.serial == serial)
+                    .and_then(|d| d.hardware_serial.clone())
+            })
+    }
+
     fn adb(&self) -> AdbClient {
         AdbClient::new(self.settings.adb_path.clone())
     }
@@ -198,15 +217,6 @@ struct SessionUi {
 }
 
 #[derive(Clone)]
-struct InlineTcpipUi {
-    device_row: adw::ComboRow,
-    port_row: adw::SpinRow,
-    ip_row: adw::EntryRow,
-    enable_button: gtk4::Button,
-    serials: Rc<RefCell<Vec<String>>>,
-}
-
-#[derive(Clone)]
 struct SelfUpdateInfo {
     version: String,
     appimage_url: String,
@@ -282,19 +292,13 @@ fn localize_static_ui(
     let guide_restart_adb_button: gtk4::Button =
         dev_builder.object("guide_restart_adb_button").unwrap();
     guide_restart_adb_button.set_label(tr("Restart ADB", "Перезапустить ADB"));
+    let guide_wifi_button: gtk4::Button = dev_builder.object("guide_wifi_button").unwrap();
+    guide_wifi_button.set_tooltip_text(Some(tr("Connect over Wi-Fi", "Подключить по Wi-Fi")));
 
-    let inline_tcpip_device_row: adw::ComboRow =
-        dev_builder.object("inline_tcpip_device_row").unwrap();
-    inline_tcpip_device_row.set_title(tr("Device", "Устройство"));
-    let inline_tcpip_port_row: adw::SpinRow = dev_builder.object("inline_tcpip_port_row").unwrap();
-    inline_tcpip_port_row.set_title(tr("Port", "Порт"));
-    let inline_tcpip_ip_row: adw::EntryRow = dev_builder.object("inline_tcpip_ip_row").unwrap();
-    inline_tcpip_ip_row.set_title("IP");
+    let devices_group: adw::PreferencesGroup = dev_builder.object("devices_group").unwrap();
+    devices_group.set_title(tr("Devices", "Устройства"));
     let wireless_button: gtk4::Button = dev_builder.object("wireless_button").unwrap();
-    wireless_button.set_label(tr("IP / QR…", "IP / QR…"));
-    let inline_tcpip_enable_button: gtk4::Button =
-        dev_builder.object("inline_tcpip_enable_button").unwrap();
-    inline_tcpip_enable_button.set_label(tr("Open Port", "Открыть порт"));
+    wireless_button.set_tooltip_text(Some(tr("Connect over Wi-Fi", "Подключить по Wi-Fi")));
 
     let presets_group: adw::PreferencesGroup = dev_builder.object("presets_group").unwrap();
     presets_group.set_title(tr("Presets", "Пресеты"));
@@ -363,16 +367,14 @@ impl PeriscopeWindow {
             .set_label(tr("Download All", "Скачать всё"));
         deps_ui.adb_button.set_label(tr("Download", "Скачать"));
         deps_ui.server_button.set_label(tr("Download", "Скачать"));
-        let presets_box: gtk4::FlowBox = dev_builder.object("presets_box").unwrap();
-        let usb_group: adw::PreferencesGroup = dev_builder.object("usb_group").unwrap();
-        let usb_list: gtk4::ListBox = dev_builder.object("usb_list").unwrap();
-        let usb_count_label: gtk4::Label = dev_builder.object("usb_count_label").unwrap();
-        let wireless_group: adw::PreferencesGroup = dev_builder.object("wireless_group").unwrap();
-        let wireless_list: gtk4::ListBox = dev_builder.object("wireless_list").unwrap();
-        let wireless_count_label: gtk4::Label = dev_builder.object("wireless_count_label").unwrap();
+        let presets_box: gtk4::Grid = dev_builder.object("presets_box").unwrap();
+        let devices_group: adw::PreferencesGroup = dev_builder.object("devices_group").unwrap();
+        let devices_list: gtk4::ListBox = dev_builder.object("devices_list").unwrap();
+        let devices_count_label: gtk4::Label = dev_builder.object("devices_count_label").unwrap();
         let empty_group: adw::PreferencesGroup = dev_builder.object("empty_group").unwrap();
         let refresh_button: gtk4::Button = dev_builder.object("refresh_button").unwrap();
         let restart_adb_button: gtk4::Button = dev_builder.object("restart_adb_button").unwrap();
+        let guide_wifi_button: gtk4::Button = dev_builder.object("guide_wifi_button").unwrap();
         let guide_refresh_button: gtk4::Button =
             dev_builder.object("guide_refresh_button").unwrap();
         let guide_restart_adb_button: gtk4::Button =
@@ -380,14 +382,6 @@ impl PeriscopeWindow {
         let wireless_button: gtk4::Button = dev_builder.object("wireless_button").unwrap();
         let github_button: gtk4::Button = dev_builder.object("github_button").unwrap();
         let menu_button: gtk4::MenuButton = dev_builder.object("menu_button").unwrap();
-
-        let inline_tcpip = InlineTcpipUi {
-            device_row: dev_builder.object("inline_tcpip_device_row").unwrap(),
-            port_row: dev_builder.object("inline_tcpip_port_row").unwrap(),
-            ip_row: dev_builder.object("inline_tcpip_ip_row").unwrap(),
-            enable_button: dev_builder.object("inline_tcpip_enable_button").unwrap(),
-            serials: Rc::new(RefCell::new(Vec::new())),
-        };
 
         let ses_builder =
             gtk4::Builder::from_resource(&format!("{RESOURCE_PREFIX}/ui/session_view.ui"));
@@ -442,6 +436,7 @@ impl PeriscopeWindow {
             settings,
             rt,
             devices: Vec::new(),
+            hw_serials: HashMap::new(),
             battery_levels: HashMap::new(),
             session: None,
             active_serial: None,
@@ -458,35 +453,62 @@ impl PeriscopeWindow {
             user_requested_disconnect: false,
             reconnect_attempts: 0,
             preset_buttons: Vec::new(),
-            last_ip_fetched_for: None,
             pending_update: None,
             update_ready_target: None,
         }));
 
-        update_inline_tcpip_panel(&state, &inline_tcpip);
+        for (idx, preset) in Preset::all().into_iter().enumerate() {
+            let content = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
+            content.set_hexpand(true);
+            content.set_valign(gtk4::Align::Center);
 
-        {
-            let state = state.clone();
-            let inline_tcpip = inline_tcpip.clone();
-            inline_tcpip
-                .device_row
-                .clone()
-                .connect_selected_notify(move |row| {
-                    let idx = row.selected() as usize;
-                    if let Some(serial) = inline_tcpip.serials.borrow().get(idx).cloned() {
-                        maybe_fetch_device_ip(&state, &inline_tcpip.ip_row, &serial);
-                    }
-                });
-        }
+            let icon_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+            icon_box.set_size_request(38, 38);
+            icon_box.set_hexpand(false);
+            icon_box.set_vexpand(false);
+            icon_box.set_halign(gtk4::Align::Start);
+            icon_box.set_valign(gtk4::Align::Center);
+            icon_box.add_css_class("preset-icon-box");
 
-        for preset in Preset::all() {
-            let content = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
             let icon = gtk4::Image::from_icon_name(preset.icon_name());
-            let label = gtk4::Label::new(Some(preset.label()));
-            content.append(&icon);
-            content.append(&label);
+            icon.set_pixel_size(18);
+            icon.set_hexpand(true);
+            icon.set_vexpand(true);
+            icon.set_halign(gtk4::Align::Center);
+            icon.set_valign(gtk4::Align::Center);
+            icon_box.append(&icon);
+
+            let text_box = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+            text_box.set_hexpand(true);
+            text_box.set_valign(gtk4::Align::Center);
+
+            let title = gtk4::Label::new(Some(preset.label()));
+            title.set_halign(gtk4::Align::Start);
+            title.set_xalign(0.0);
+            title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            title.add_css_class("preset-title");
+
+            let spec = gtk4::Label::new(Some(preset.short_spec()));
+            spec.set_halign(gtk4::Align::Start);
+            spec.set_xalign(0.0);
+            spec.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+            spec.add_css_class("preset-spec");
+
+            text_box.append(&title);
+            text_box.append(&spec);
+
+            let check = gtk4::Image::from_icon_name("object-select-symbolic");
+            check.set_halign(gtk4::Align::End);
+            check.set_valign(gtk4::Align::Center);
+            check.add_css_class("preset-check");
+
+            content.append(&icon_box);
+            content.append(&text_box);
+            content.append(&check);
 
             let btn = gtk4::Button::builder().child(&content).build();
+            btn.set_hexpand(true);
+            btn.set_halign(gtk4::Align::Fill);
             btn.add_css_class("preset-button");
 
             let state_clone = state.clone();
@@ -497,24 +519,22 @@ impl PeriscopeWindow {
                 st.update_preset_styles();
             });
 
-            presets_box.insert(&btn, -1);
+            let col = (idx % 2) as i32;
+            let row = (idx / 2) as i32;
+            presets_box.attach(&btn, col, row, 1, 1);
             state.borrow_mut().preset_buttons.push((preset, btn));
         }
         state.borrow().update_preset_styles();
 
-        // Shared refresh callback (also pulls battery level for online devices).
+        // Shared refresh callback (merges duplicate USB / Wi-Fi entries for the same phone).
         let ui_refresh_slot: RefreshSlot = Rc::new(RefCell::new(None));
         let ui_refresh: RefreshFn = {
             let state = state.clone();
             let window = window.clone();
-            let usb_group = usb_group.clone();
-            let usb_list = usb_list.clone();
-            let usb_count_label = usb_count_label.clone();
-            let wireless_group = wireless_group.clone();
-            let wireless_list = wireless_list.clone();
-            let wireless_count_label = wireless_count_label.clone();
+            let devices_group = devices_group.clone();
+            let devices_list = devices_list.clone();
+            let devices_count_label = devices_count_label.clone();
             let empty_group = empty_group.clone();
-            let inline_tcpip = inline_tcpip.clone();
             let toast_overlay = toast_overlay.clone();
             let session_ui = session_ui.clone();
             let slot_weak = Rc::downgrade(&ui_refresh_slot);
@@ -525,9 +545,9 @@ impl PeriscopeWindow {
                     update_deps_banner(&state, &session_ui.deps_ui);
                     return;
                 }
-                let (adb, rt) = {
+                let (adb, rt, known_hw) = {
                     let st = state.borrow();
-                    (st.adb(), st.rt.clone())
+                    (st.adb(), st.rt.clone(), st.hw_serials.clone())
                 };
                 let (tx, rx) = async_channel::bounded(1);
                 rt.spawn(async move {
@@ -535,14 +555,20 @@ impl PeriscopeWindow {
                     let out = match res {
                         Ok(devices) => {
                             let mut batteries = HashMap::new();
+                            let mut hw_updates = HashMap::new();
                             for dev in &devices {
                                 if dev.state.is_online() {
                                     if let Some(level) = adb.battery_level(&dev.serial).await {
                                         batteries.insert(dev.serial.clone(), level);
                                     }
+                                    if !known_hw.contains_key(&dev.serial) {
+                                        if let Some(hw) = adb.hardware_serial(&dev.serial).await {
+                                            hw_updates.insert(dev.serial.clone(), hw);
+                                        }
+                                    }
                                 }
                             }
-                            Ok((devices, batteries))
+                            Ok((devices, batteries, hw_updates))
                         }
                         Err(err) => Err(err),
                     };
@@ -551,14 +577,10 @@ impl PeriscopeWindow {
 
                 let state = state.clone();
                 let window = window.clone();
-                let usb_group = usb_group.clone();
-                let usb_list = usb_list.clone();
-                let usb_count_label = usb_count_label.clone();
-                let wireless_group = wireless_group.clone();
-                let wireless_list = wireless_list.clone();
-                let wireless_count_label = wireless_count_label.clone();
+                let devices_group = devices_group.clone();
+                let devices_list = devices_list.clone();
+                let devices_count_label = devices_count_label.clone();
                 let empty_group = empty_group.clone();
-                let inline_tcpip = inline_tcpip.clone();
                 let toast_overlay = toast_overlay.clone();
                 let session_ui = session_ui.clone();
                 let slot_weak = slot_weak.clone();
@@ -573,55 +595,53 @@ impl PeriscopeWindow {
                         .unwrap_or_else(|| Rc::new(|| {}));
 
                     match result {
-                        Ok((devices, batteries)) => {
-                            {
+                        Ok((devices, batteries, hw_updates)) => {
+                            let groups = {
                                 let mut st = state.borrow_mut();
                                 st.devices = devices.clone();
                                 st.battery_levels = batteries;
-                            }
-                            clear_list_box(&usb_list);
-                            clear_list_box(&wireless_list);
+                                for (k, v) in hw_updates {
+                                    st.hw_serials.insert(k, v);
+                                }
+                                group_devices(&devices, &st.hw_serials)
+                            };
+                            clear_list_box(&devices_list);
 
-                            let mut usb_count = 0usize;
-                            let mut wireless_count = 0usize;
-
-                            for device in &devices {
-                                let battery =
-                                    state.borrow().battery_levels.get(&device.serial).copied();
-                                let row = build_device_row(
-                                    device,
+                            for group in &groups {
+                                let battery = {
+                                    let st = state.borrow();
+                                    group
+                                        .usb
+                                        .as_ref()
+                                        .and_then(|d| st.battery_levels.get(&d.serial).copied())
+                                        .or_else(|| {
+                                            group.wifi.as_ref().and_then(|d| {
+                                                st.battery_levels.get(&d.serial).copied()
+                                            })
+                                        })
+                                };
+                                let row = build_device_group_row(
+                                    group,
                                     battery,
                                     &window,
                                     state.clone(),
                                     session_ui.clone(),
                                     refresh_cb.clone(),
                                 );
-                                if device.is_wireless {
-                                    wireless_list.append(&row);
-                                    wireless_count += 1;
-                                } else {
-                                    usb_list.append(&row);
-                                    usb_count += 1;
-                                }
+                                devices_list.append(&row);
                             }
 
-                            usb_group.set_visible(usb_count > 0);
-                            wireless_group.set_visible(wireless_count > 0);
-                            empty_group.set_visible(usb_count == 0 && wireless_count == 0);
-                            usb_count_label.set_label(&device_count_label(usb_count));
-                            wireless_count_label.set_label(&device_count_label(wireless_count));
-
-                            update_inline_tcpip_panel(&state, &inline_tcpip);
+                            let count = groups.len();
+                            devices_group.set_visible(count > 0);
+                            empty_group.set_visible(count == 0);
+                            devices_count_label.set_label(&device_count_label(count));
                         }
                         Err(err) => {
                             let err_str = err.to_string();
                             state.borrow_mut().devices.clear();
-                            usb_group.set_visible(false);
-                            wireless_group.set_visible(false);
+                            devices_group.set_visible(false);
                             empty_group.set_visible(true);
-                            usb_count_label.set_label("");
-                            wireless_count_label.set_label("");
-                            update_inline_tcpip_panel(&state, &inline_tcpip);
+                            devices_count_label.set_label("");
                             if deps::looks_like_adb_failure(&err_str) {
                                 update_deps_banner(&state, &session_ui.deps_ui);
                                 show_adb_error_toast(
@@ -640,31 +660,6 @@ impl PeriscopeWindow {
             })
         };
         *ui_refresh_slot.borrow_mut() = Some(ui_refresh.clone());
-
-        {
-            let state = state.clone();
-            let inline_tcpip_ui = inline_tcpip.clone();
-            let toast_overlay = toast_overlay.clone();
-            let ui_refresh = ui_refresh.clone();
-            inline_tcpip.enable_button.connect_clicked(move |btn| {
-                let idx = inline_tcpip_ui.device_row.selected() as usize;
-                let Some(serial) = inline_tcpip_ui.serials.borrow().get(idx).cloned() else {
-                    return;
-                };
-                let port = inline_tcpip_ui.port_row.value() as u16;
-                let ip = inline_tcpip_ui.ip_row.text().trim().to_string();
-                run_tcpip_and_connect(
-                    btn.clone(),
-                    state.clone(),
-                    serial,
-                    port,
-                    ip,
-                    toast_overlay.clone(),
-                    ui_refresh.clone(),
-                    None,
-                );
-            });
-        }
 
         update_deps_banner(&state, &deps_ui);
         {
@@ -796,12 +791,12 @@ impl PeriscopeWindow {
             });
         }
 
-        {
+        for btn in [&wireless_button, &guide_wifi_button] {
             let window = window.clone();
             let state = state.clone();
             let toast_overlay = toast_overlay.clone();
             let ui_refresh = ui_refresh.clone();
-            wireless_button.connect_clicked(move |_| {
+            btn.connect_clicked(move |_| {
                 open_wireless_dialog(
                     &window,
                     state.clone(),
@@ -1076,6 +1071,7 @@ impl PeriscopeWindow {
                         deps_ui.clone(),
                         toast_overlay.clone(),
                         ui_refresh.clone(),
+                        None,
                     )
                 }
             })
@@ -1308,67 +1304,6 @@ fn attach_drop_target(
     video_picture.add_controller(drop_target);
 }
 
-fn update_inline_tcpip_panel(state: &Rc<RefCell<AppState>>, ui: &InlineTcpipUi) {
-    let usb_devices = state.borrow().online_usb_devices();
-    let new_serials: Vec<String> = usb_devices.iter().map(|d| d.serial.clone()).collect();
-    let changed = *ui.serials.borrow() != new_serials;
-
-    if usb_devices.is_empty() {
-        ui.device_row.set_visible(false);
-        ui.enable_button.set_sensitive(false);
-        ui.serials.borrow_mut().clear();
-        state.borrow_mut().last_ip_fetched_for = None;
-        return;
-    }
-
-    ui.device_row.set_visible(usb_devices.len() > 1);
-    ui.enable_button.set_sensitive(true);
-
-    if changed {
-        let labels: Vec<String> = usb_devices
-            .iter()
-            .map(|d| format!("{} ({})", d.display_name(), d.serial))
-            .collect();
-        let label_refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
-        let model = gtk4::StringList::new(&label_refs);
-        *ui.serials.borrow_mut() = new_serials;
-        ui.device_row.set_model(Some(&model));
-        ui.device_row.set_selected(0);
-    }
-
-    let selected_idx = ui.device_row.selected() as usize;
-    if let Some(serial) = ui.serials.borrow().get(selected_idx).cloned() {
-        maybe_fetch_device_ip(state, &ui.ip_row, &serial);
-    }
-}
-
-fn maybe_fetch_device_ip(state: &Rc<RefCell<AppState>>, ip_row: &adw::EntryRow, serial: &str) {
-    let already = state.borrow().last_ip_fetched_for.as_deref() == Some(serial);
-    if already && !ip_row.text().trim().is_empty() {
-        return;
-    }
-    state.borrow_mut().last_ip_fetched_for = Some(serial.to_string());
-
-    let (adb, rt) = {
-        let st = state.borrow();
-        (st.adb(), st.rt.clone())
-    };
-    let serial_bg = serial.to_string();
-    let (tx, rx) = async_channel::bounded(1);
-    rt.spawn(async move {
-        let ip = adb.device_ip(&serial_bg).await;
-        let _ = tx.send(ip).await;
-    });
-    let ip_row = ip_row.clone();
-    glib::spawn_future_local(async move {
-        if let Ok(Some(ip)) = rx.recv().await {
-            if ip_row.text().trim().is_empty() {
-                ip_row.set_text(&ip);
-            }
-        }
-    });
-}
-
 #[allow(clippy::too_many_arguments)]
 fn run_tcpip_and_connect(
     btn: gtk4::Button,
@@ -1455,25 +1390,43 @@ fn clear_list_box(list: &gtk4::ListBox) {
     }
 }
 
-fn build_device_row(
-    device: &Device,
+fn apply_status_badge(badge: &gtk4::Label, state: &DeviceState) {
+    badge.set_label(device_state_label(state));
+    badge.remove_css_class("device-status-online");
+    badge.remove_css_class("device-status-warning");
+    badge.remove_css_class("device-status-offline");
+    match state {
+        DeviceState::Online => badge.add_css_class("device-status-online"),
+        DeviceState::Unauthorized | DeviceState::NoPermissions => {
+            badge.add_css_class("device-status-warning")
+        }
+        _ => badge.add_css_class("device-status-offline"),
+    }
+}
+
+fn build_device_group_row(
+    group: &DeviceGroup,
     battery: Option<u8>,
     window: &adw::ApplicationWindow,
     state: Rc<RefCell<AppState>>,
     ui: SessionUi,
     ui_refresh: Rc<dyn Fn()>,
 ) -> adw::ActionRow {
-    let icon_name = if device.is_wireless {
+    let preferred = group.preferred().expect("DeviceGroup always has a device");
+    let selected_wireless: Rc<Cell<bool>> = Rc::new(Cell::new(preferred.is_wireless));
+
+    let icon_name = if preferred.is_wireless {
         "network-wireless-symbolic"
     } else {
         "phone-symbolic"
     };
+    let row_icon = gtk4::Image::from_icon_name(icon_name);
 
     let row = adw::ActionRow::builder()
-        .title(device.display_name())
-        .subtitle(&device.serial)
+        .title(&group.display_name)
+        .subtitle(&preferred.serial)
         .build();
-    row.add_prefix(&gtk4::Image::from_icon_name(icon_name));
+    row.add_prefix(&row_icon);
 
     if let Some(level) = battery {
         let bat = gtk4::Label::new(Some(&format!("{level}%")));
@@ -1482,33 +1435,103 @@ fn build_device_row(
         row.add_suffix(&bat);
     }
 
-    let transport_badge = gtk4::Label::new(Some(if device.is_wireless { "Wi-Fi" } else { "USB" }));
-    transport_badge.set_valign(gtk4::Align::Center);
-    transport_badge.add_css_class("device-transport-badge");
-    row.add_suffix(&transport_badge);
-
-    let badge = gtk4::Label::new(Some(device_state_label(&device.state)));
+    let badge = gtk4::Label::new(None);
     badge.set_valign(gtk4::Align::Center);
     badge.add_css_class("device-status-badge");
-    match device.state {
-        DeviceState::Online => badge.add_css_class("device-status-online"),
-        DeviceState::Unauthorized | DeviceState::NoPermissions => {
-            badge.add_css_class("device-status-warning")
+    apply_status_badge(&badge, &preferred.state);
+
+    let mirror_btn = gtk4::Button::builder()
+        .label(tr("Mirror", "Открыть"))
+        .valign(gtk4::Align::Center)
+        .sensitive(preferred.state.is_online())
+        .build();
+    mirror_btn.add_css_class("suggested-action");
+    mirror_btn.add_css_class("pill");
+
+    // If both USB and Wi-Fi exist for this phone, show a clean linked transport switcher.
+    if let (Some(usb_dev), Some(wifi_dev)) = (&group.usb, &group.wifi) {
+        let switcher = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+        switcher.set_valign(gtk4::Align::Center);
+        switcher.add_css_class("linked");
+
+        let usb_btn = gtk4::ToggleButton::with_label("USB");
+        usb_btn.add_css_class("transport-toggle");
+        let wifi_btn = gtk4::ToggleButton::with_label("Wi-Fi");
+        wifi_btn.add_css_class("transport-toggle");
+        wifi_btn.set_group(Some(&usb_btn));
+
+        if preferred.is_wireless {
+            wifi_btn.set_active(true);
+        } else {
+            usb_btn.set_active(true);
         }
-        _ => badge.add_css_class("device-status-offline"),
+
+        let sync_row = {
+            let row = row.clone();
+            let row_icon = row_icon.clone();
+            let badge = badge.clone();
+            let mirror_btn = mirror_btn.clone();
+            let selected_wireless = selected_wireless.clone();
+            let usb_dev = usb_dev.clone();
+            let wifi_dev = wifi_dev.clone();
+            Rc::new(move |use_wifi: bool| {
+                selected_wireless.set(use_wifi);
+                let active = if use_wifi { &wifi_dev } else { &usb_dev };
+                row.set_subtitle(&active.serial);
+                row_icon.set_icon_name(Some(if use_wifi {
+                    "network-wireless-symbolic"
+                } else {
+                    "phone-symbolic"
+                }));
+                apply_status_badge(&badge, &active.state);
+                mirror_btn.set_sensitive(active.state.is_online());
+            })
+        };
+
+        {
+            let sync = sync_row.clone();
+            usb_btn.connect_toggled(move |b| {
+                if b.is_active() {
+                    sync(false);
+                }
+            });
+        }
+        {
+            let sync = sync_row.clone();
+            wifi_btn.connect_toggled(move |b| {
+                if b.is_active() {
+                    sync(true);
+                }
+            });
+        }
+
+        switcher.append(&usb_btn);
+        switcher.append(&wifi_btn);
+        row.add_suffix(&switcher);
+    } else {
+        let transport_badge = gtk4::Label::new(Some(if preferred.is_wireless {
+            "Wi-Fi"
+        } else {
+            "USB"
+        }));
+        transport_badge.set_valign(gtk4::Align::Center);
+        transport_badge.add_css_class("device-transport-badge");
+        row.add_suffix(&transport_badge);
     }
+
     row.add_suffix(&badge);
 
-    if device.is_wireless {
+    // Quick action: disconnect Wi-Fi if present, or offer USB → Wi-Fi setup if USB-only.
+    if let Some(wifi_dev) = &group.wifi {
         let disconnect_btn = gtk4::Button::builder()
             .icon_name("network-offline-symbolic")
-            .tooltip_text(tr("Disconnect", "Отключить"))
+            .tooltip_text(tr("Disconnect Wi-Fi", "Отключить Wi-Fi"))
             .valign(gtk4::Align::Center)
             .build();
         disconnect_btn.add_css_class("flat");
         disconnect_btn.add_css_class("circular");
 
-        let serial = device.serial.clone();
+        let serial = wifi_dev.serial.clone();
         let state = state.clone();
         let toast_overlay = ui.toast_overlay.clone();
         let ui_refresh = ui_refresh.clone();
@@ -1520,64 +1543,173 @@ fn build_device_row(
             let serial_bg = serial.clone();
             let (tx, rx) = async_channel::bounded(1);
             rt.spawn(async move {
-                let res = adb.disconnect(&serial_bg).await;
+                // Resolve the real ip:port before disconnecting mDNS TLS devices so
+                // the user can reconnect instantly without waiting for a new mDNS cycle.
+                let reconnect_addr = if serial_bg.contains("_adb-tls-connect") {
+                    let prefix = serial_bg
+                        .split("._adb-tls-connect")
+                        .next()
+                        .unwrap_or(&serial_bg);
+                    adb.mdns_services().await.ok().and_then(|services| {
+                        services
+                            .into_iter()
+                            .find(|s| {
+                                s.service_type.contains("_adb-tls-connect") && s.name == prefix
+                            })
+                            .map(|s| s.address)
+                    })
+                } else if serial_bg.contains(':') {
+                    Some(serial_bg.clone())
+                } else {
+                    None
+                };
+
+                let res = adb.disconnect(&serial_bg).await.map(|()| reconnect_addr);
                 let _ = tx.send(res).await;
             });
+            let state = state.clone();
             let toast_overlay = toast_overlay.clone();
             let ui_refresh = ui_refresh.clone();
             glib::spawn_future_local(async move {
                 match rx.recv().await {
-                    Ok(Ok(())) => ui_refresh(),
+                    Ok(Ok(Some(addr))) => {
+                        ui_refresh();
+                        let toast = adw::Toast::builder()
+                            .title(tr("Wi-Fi disconnected", "Wi-Fi отключён"))
+                            .button_label(tr("Reconnect", "Подключить"))
+                            .timeout(8)
+                            .build();
+                        let overlay_c = toast_overlay.clone();
+                        toast.connect_button_clicked(move |_| {
+                            let (adb, rt) = {
+                                let st = state.borrow();
+                                (st.adb(), st.rt.clone())
+                            };
+                            let addr_bg = addr.clone();
+                            let (tx2, rx2) = async_channel::bounded(1);
+                            rt.spawn(async move {
+                                let res = adb.connect(&addr_bg).await;
+                                let _ = tx2.send(res).await;
+                            });
+                            let overlay_c2 = overlay_c.clone();
+                            let refresh_c2 = ui_refresh.clone();
+                            glib::spawn_future_local(async move {
+                                match rx2.recv().await {
+                                    Ok(Ok(msg)) => {
+                                        show_toast(&overlay_c2, &msg);
+                                        refresh_c2();
+                                    }
+                                    Ok(Err(err)) => show_toast(&overlay_c2, &err.to_string()),
+                                    Err(_) => {}
+                                }
+                            });
+                        });
+                        toast_overlay.add_toast(toast);
+                    }
+                    Ok(Ok(None)) => {
+                        ui_refresh();
+                        show_toast(&toast_overlay, tr("Wi-Fi disconnected", "Wi-Fi отключён"));
+                    }
                     Ok(Err(err)) => show_toast(&toast_overlay, &err.to_string()),
                     Err(_) => {}
                 }
             });
         });
         row.add_suffix(&disconnect_btn);
-    } else if device.state.is_online() {
-        let tcpip_btn = gtk4::Button::builder()
-            .icon_name("network-wireless-symbolic")
-            .tooltip_text("Wi-Fi")
-            .valign(gtk4::Align::Center)
-            .build();
-        tcpip_btn.add_css_class("flat");
-        tcpip_btn.add_css_class("circular");
+    } else if let Some(usb_dev) = &group.usb {
+        if usb_dev.state.is_online() {
+            let tcpip_btn = gtk4::Button::builder()
+                .icon_name("network-wireless-symbolic")
+                .tooltip_text(tr("Enable Wi-Fi", "Включить Wi-Fi"))
+                .valign(gtk4::Align::Center)
+                .build();
+            tcpip_btn.add_css_class("flat");
+            tcpip_btn.add_css_class("circular");
 
-        let serial = device.serial.clone();
-        let window = window.clone();
-        let state = state.clone();
-        let toast_overlay = ui.toast_overlay.clone();
-        tcpip_btn.connect_clicked(move |_| {
-            open_wireless_dialog(
-                &window,
-                state.clone(),
-                toast_overlay.clone(),
-                ui_refresh.clone(),
-                Some(serial.clone()),
-            );
-        });
-        row.add_suffix(&tcpip_btn);
+            let serial = usb_dev.serial.clone();
+            let window = window.clone();
+            let state = state.clone();
+            let toast_overlay = ui.toast_overlay.clone();
+            let ui_refresh = ui_refresh.clone();
+            tcpip_btn.connect_clicked(move |_| {
+                open_wireless_dialog(
+                    &window,
+                    state.clone(),
+                    toast_overlay.clone(),
+                    ui_refresh.clone(),
+                    Some(serial.clone()),
+                );
+            });
+            row.add_suffix(&tcpip_btn);
+        }
     }
 
-    let mirror_btn = gtk4::Button::builder()
-        .label(tr("Mirror", "Открыть"))
+    let profile_key = group.key.clone();
+    let has_custom_profile = {
+        let st = state.borrow();
+        st.settings.device_profiles.contains_key(&profile_key)
+            || group
+                .usb
+                .as_ref()
+                .is_some_and(|d| st.settings.device_profiles.contains_key(&d.serial))
+            || group
+                .wifi
+                .as_ref()
+                .is_some_and(|d| st.settings.device_profiles.contains_key(&d.serial))
+    };
+    let prefs_btn = gtk4::Button::builder()
+        .icon_name("preferences-system-symbolic")
+        .tooltip_text(if has_custom_profile {
+            tr("Custom settings", "Свои настройки")
+        } else {
+            tr("Settings", "Настройки")
+        })
         .valign(gtk4::Align::Center)
-        .sensitive(device.state.is_online())
         .build();
-    mirror_btn.add_css_class("suggested-action");
-    mirror_btn.add_css_class("pill");
+    prefs_btn.add_css_class("flat");
+    prefs_btn.add_css_class("circular");
+    if has_custom_profile {
+        prefs_btn.add_css_class("custom-profile-btn");
+    }
+    {
+        let window = window.clone();
+        let state = state.clone();
+        let deps_ui = ui.deps_ui.clone();
+        let toast_overlay = ui.toast_overlay.clone();
+        let ui_refresh = ui_refresh.clone();
+        prefs_btn.connect_clicked(move |_| {
+            open_preferences_dialog(
+                &window,
+                state.clone(),
+                deps_ui.clone(),
+                toast_overlay.clone(),
+                ui_refresh.clone(),
+                Some(profile_key.clone()),
+            );
+        });
+    }
+    row.add_suffix(&prefs_btn);
 
-    let serial = device.serial.clone();
-    let display_name = device.display_name();
-    let is_wireless = device.is_wireless;
+    let usb_serial = group.usb.as_ref().map(|d| d.serial.clone());
+    let wifi_serial = group.wifi.as_ref().map(|d| d.serial.clone());
+    let display_name = group.display_name.clone();
     mirror_btn.connect_clicked(move |_| {
-        launch_session(
-            serial.clone(),
-            display_name.clone(),
-            is_wireless,
-            state.clone(),
-            ui.clone(),
-        );
+        let use_wifi = selected_wireless.get();
+        let chosen = if use_wifi {
+            wifi_serial.clone().or_else(|| usb_serial.clone())
+        } else {
+            usb_serial.clone().or_else(|| wifi_serial.clone())
+        };
+        if let Some(serial) = chosen {
+            let is_w = wifi_serial.as_deref() == Some(serial.as_str()) && use_wifi;
+            launch_session(
+                serial,
+                display_name.clone(),
+                is_w,
+                state.clone(),
+                ui.clone(),
+            );
+        }
     });
     row.add_suffix(&mirror_btn);
     row.set_activatable_widget(Some(&mirror_btn));
@@ -1637,15 +1769,21 @@ fn launch_session(
         return;
     }
 
-    let (adb, rt, server_jar, options, turn_screen_off) = {
+    let (adb, rt, server_jar, options, turn_screen_off, hw_serial) = {
         let st = state.borrow();
-        let profile = st.settings.effective_profile(&serial);
+        let hw = st.hw_serial_for(&serial);
+        let profile = hw
+            .as_deref()
+            .filter(|k| st.settings.device_profiles.contains_key(*k))
+            .map(|k| st.settings.effective_profile(k))
+            .unwrap_or_else(|| st.settings.effective_profile(&serial));
         (
             st.adb(),
             st.rt.clone(),
             st.settings.scrcpy_server_path.clone(),
             profile.to_server_options(),
             profile.turn_screen_off,
+            hw,
         )
     };
 
@@ -1706,6 +1844,7 @@ fn launch_session(
                             &reconnect_serial,
                             &final_name,
                             is_wireless,
+                            hw_serial.as_deref(),
                         );
                         st.settings.save();
                     }
@@ -2129,7 +2268,25 @@ fn open_wireless_dialog(
     let dialog: adw::Dialog = builder.object("wireless_dialog").unwrap();
     dialog.set_title("Wi-Fi");
 
+    let wifi_stack: adw::ViewStack = builder.object("wifi_stack").unwrap();
+    let qr_page: adw::ViewStackPage = builder.object("qr_page").unwrap();
+    qr_page.set_title(Some(tr("QR / Code", "QR / Код")));
+    let usb_page: adw::ViewStackPage = builder.object("usb_page").unwrap();
+    usb_page.set_title(Some(tr("Via USB", "Через USB")));
+    if preselect_usb_serial.is_some() {
+        wifi_stack.set_visible_child_name("usb");
+    } else {
+        wifi_stack.set_visible_child_name("qr");
+    }
+
     let tcpip_group: adw::PreferencesGroup = builder.object("tcpip_group").unwrap();
+    let no_usb_group: adw::PreferencesGroup = builder.object("no_usb_group").unwrap();
+    let no_usb_status: adw::StatusPage = builder.object("no_usb_status").unwrap();
+    no_usb_status.set_title(tr("No USB Device", "Нет USB-телефона"));
+    no_usb_status.set_description(Some(tr(
+        "Plug in your phone over USB first",
+        "Сначала подключите телефон кабелем USB",
+    )));
     let tcpip_device_row: adw::ComboRow = builder.object("tcpip_device_row").unwrap();
     tcpip_device_row.set_title(tr("Device", "Устройство"));
     let tcpip_port_row: adw::SpinRow = builder.object("tcpip_port_row").unwrap();
@@ -2241,7 +2398,10 @@ fn open_wireless_dialog(
 
     if usb_devices.is_empty() {
         tcpip_group.set_visible(false);
+        no_usb_group.set_visible(true);
     } else {
+        tcpip_group.set_visible(true);
+        no_usb_group.set_visible(false);
         let labels: Vec<String> = usb_devices
             .iter()
             .map(|d| format!("{} ({})", d.display_name(), d.serial))
@@ -2328,6 +2488,7 @@ fn open_wireless_dialog(
         let toast_overlay = toast_overlay.clone();
         let ui_refresh = ui_refresh.clone();
         let dialog = dialog.clone();
+        let connect_address_row = connect_address_row.clone();
         connect_button.connect_clicked(move |_| {
             let addr = connect_address_row.text().trim().to_string();
             if addr.is_empty() {
@@ -2360,6 +2521,9 @@ fn open_wireless_dialog(
     }
 
     {
+        let state = state.clone();
+        let toast_overlay = toast_overlay.clone();
+        let ui_refresh = ui_refresh.clone();
         pair_button.connect_clicked(move |_| {
             let addr = pair_address_row.text().trim().to_string();
             let code = pair_code_row.text().trim().to_string();
@@ -2387,6 +2551,90 @@ fn open_wireless_dialog(
                     Err(_) => {}
                 }
             });
+        });
+    }
+
+    // Show discovered mDNS Wi-Fi endpoints right inside Connect for instant reconnects.
+    {
+        let (adb, rt) = {
+            let st = state.borrow();
+            (st.adb(), st.rt.clone())
+        };
+        let (tx, rx) = async_channel::bounded(1);
+        rt.spawn(async move {
+            let found = adb
+                .mdns_services()
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|s| s.service_type.contains("_adb-tls-connect"))
+                .collect::<Vec<_>>();
+            let _ = tx.send(found).await;
+        });
+
+        let connect_group = connect_group.clone();
+        let connect_address_row = connect_address_row.clone();
+        let state = state.clone();
+        let toast_overlay = toast_overlay.clone();
+        let ui_refresh = ui_refresh.clone();
+        let dialog = dialog.clone();
+        glib::spawn_future_local(async move {
+            let Ok(services) = rx.recv().await else {
+                return;
+            };
+            for svc in services {
+                if connect_address_row.text().trim().is_empty() {
+                    connect_address_row.set_text(&svc.address);
+                }
+                let row = adw::ActionRow::builder()
+                    .title(&svc.name)
+                    .subtitle(&svc.address)
+                    .build();
+                let btn = gtk4::Button::builder()
+                    .label(tr("Connect", "Подключить"))
+                    .valign(gtk4::Align::Center)
+                    .build();
+                btn.add_css_class("pill");
+                btn.add_css_class("suggested-action");
+
+                let addr = svc.address.clone();
+                let state = state.clone();
+                let toast_overlay = toast_overlay.clone();
+                let ui_refresh = ui_refresh.clone();
+                let dialog = dialog.clone();
+                btn.connect_clicked(move |b| {
+                    b.set_sensitive(false);
+                    let (adb, rt) = {
+                        let st = state.borrow();
+                        (st.adb(), st.rt.clone())
+                    };
+                    let addr_bg = addr.clone();
+                    let (tx2, rx2) = async_channel::bounded(1);
+                    rt.spawn(async move {
+                        let res = adb.connect(&addr_bg).await;
+                        let _ = tx2.send(res).await;
+                    });
+                    let b = b.clone();
+                    let toast_overlay = toast_overlay.clone();
+                    let ui_refresh = ui_refresh.clone();
+                    let dialog = dialog.clone();
+                    glib::spawn_future_local(async move {
+                        b.set_sensitive(true);
+                        match rx2.recv().await {
+                            Ok(Ok(msg)) => {
+                                show_toast(&toast_overlay, &msg);
+                                ui_refresh();
+                                dialog.close();
+                            }
+                            Ok(Err(err)) => show_toast(&toast_overlay, &err.to_string()),
+                            Err(_) => {}
+                        }
+                    });
+                });
+
+                row.add_suffix(&btn);
+                connect_group.add(&row);
+            }
         });
     }
 
@@ -2458,6 +2706,83 @@ impl ProfileWidgets {
             virtual_display_size: self.virtual_display_size_row.text().trim().to_string(),
         }
     }
+    fn connect_changed<F: Fn() + 'static>(&self, on_change: Rc<F>) {
+        macro_rules! hook_notify {
+            ($widget:expr, $prop:ident) => {{
+                let cb = on_change.clone();
+                $widget.$prop(move |_| cb());
+            }};
+        }
+        hook_notify!(self.video_codec_row, connect_selected_notify);
+        hook_notify!(self.max_size_row, connect_value_notify);
+        hook_notify!(self.bitrate_row, connect_value_notify);
+        hook_notify!(self.max_fps_row, connect_value_notify);
+        hook_notify!(self.virtual_display_row, connect_active_notify);
+        hook_notify!(self.virtual_display_size_row, connect_changed);
+        hook_notify!(self.audio_row, connect_active_notify);
+        hook_notify!(self.audio_mode_row, connect_selected_notify);
+        hook_notify!(self.turn_screen_off_row, connect_active_notify);
+        hook_notify!(self.stay_awake_row, connect_active_notify);
+        hook_notify!(self.show_touches_row, connect_active_notify);
+        hook_notify!(self.clipboard_autosync_row, connect_active_notify);
+        hook_notify!(self.power_off_on_close_row, connect_active_notify);
+    }
+}
+
+fn build_profile_targets(
+    settings: &AppSettings,
+    devices: &[Device],
+    hw_serials: &HashMap<String, String>,
+) -> (Vec<Option<String>>, Vec<String>) {
+    let mut keys: Vec<Option<String>> = vec![None];
+    let mut labels: Vec<String> = vec![tr("Default (All)", "По умолчанию").to_string()];
+    let mut seen: HashMap<String, String> = HashMap::new();
+
+    for group in group_devices(devices, hw_serials) {
+        seen.entry(group.key).or_insert(group.display_name);
+    }
+    for dev in &settings.recent_devices {
+        let key = dev
+            .hardware_serial
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(ToOwned::to_owned)
+            .or_else(|| hw_serials.get(&dev.serial).cloned())
+            .unwrap_or_else(|| dev.serial.clone());
+        let name = if dev.name.trim().is_empty() {
+            key.clone()
+        } else {
+            dev.name.clone()
+        };
+        seen.entry(key).or_insert(name);
+    }
+    for serial in settings.device_profiles.keys() {
+        seen.entry(serial.clone()).or_insert_with(|| serial.clone());
+    }
+
+    let mut entries: Vec<(String, String)> = seen.into_iter().collect();
+    entries.sort_by(|a, b| {
+        a.1.to_lowercase()
+            .cmp(&b.1.to_lowercase())
+            .then(a.0.cmp(&b.0))
+    });
+
+    for (serial, name) in entries {
+        let mark = if settings.device_profiles.contains_key(&serial) {
+            "• "
+        } else {
+            ""
+        };
+        let label = if name == serial {
+            format!("{mark}{serial}")
+        } else {
+            format!("{mark}{name} ({serial})")
+        };
+        keys.push(Some(serial));
+        labels.push(label);
+    }
+
+    (keys, labels)
 }
 
 fn open_preferences_dialog(
@@ -2466,6 +2791,7 @@ fn open_preferences_dialog(
     deps_ui: DepsUi,
     toast_overlay: adw::ToastOverlay,
     ui_refresh: RefreshFn,
+    initial_serial: Option<String>,
 ) {
     let builder =
         gtk4::Builder::from_resource(&format!("{RESOURCE_PREFIX}/ui/preferences_dialog.ui"));
@@ -2477,8 +2803,20 @@ fn open_preferences_dialog(
 
     let profile_group: adw::PreferencesGroup = builder.object("profile_group").unwrap();
     profile_group.set_title(tr("Profile", "Профиль"));
+    let reset_profile_button: gtk4::Button = builder.object("reset_profile_button").unwrap();
+    reset_profile_button.set_label(tr("Reset", "Сбросить"));
     let profile_row: adw::ComboRow = builder.object("profile_row").unwrap();
-    profile_row.set_title(tr("Apply to", "Применить к"));
+    profile_row.set_title(tr("Device", "Устройство"));
+    let profile_preset_row: adw::ComboRow = builder.object("profile_preset_row").unwrap();
+    profile_preset_row.set_title(tr("Preset", "Пресет"));
+    {
+        let mut preset_labels = vec![tr("Custom", "Свой").to_string()];
+        for preset in Preset::all() {
+            preset_labels.push(preset.label().to_string());
+        }
+        let refs: Vec<&str> = preset_labels.iter().map(|s| s.as_str()).collect();
+        profile_preset_row.set_model(Some(&gtk4::StringList::new(&refs)));
+    }
 
     let general_group: adw::PreferencesGroup = builder.object("general_group").unwrap();
     general_group.set_title(tr("General", "Общие"));
@@ -2718,21 +3056,99 @@ fn open_preferences_dialog(
         power_off_on_close_row,
     };
 
-    // Build profile target list: Global + all known devices.
-    let targets: Rc<Vec<Option<String>>> = {
+    // Build profile target list: Global + connected + recent + saved per-device profiles.
+    let (targets_vec, initial_idx) = {
         let st = state.borrow();
-        let mut keys: Vec<Option<String>> = vec![None];
-        let mut labels: Vec<String> = vec![tr("Default (All)", "По умолчанию").to_string()];
-        for dev in &st.devices {
-            keys.push(Some(dev.serial.clone()));
-            labels.push(format!("{} ({})", dev.display_name(), dev.serial));
-        }
+        let (keys, labels) = build_profile_targets(&st.settings, &st.devices, &st.hw_serials);
         let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
         profile_row.set_model(Some(&gtk4::StringList::new(&refs)));
-        Rc::new(keys)
+        let idx = initial_serial
+            .as_deref()
+            .and_then(|s| keys.iter().position(|k| k.as_deref() == Some(s)))
+            .unwrap_or(0);
+        (keys, idx)
+    };
+    let targets: Rc<Vec<Option<String>>> = Rc::new(targets_vec);
+
+    let initial_target = targets.get(initial_idx).cloned().unwrap_or(None);
+    let current_target: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(initial_target.clone()));
+    let loading: Rc<Cell<bool>> = Rc::new(Cell::new(true));
+    let dirty: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+    let edited_camera: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+
+    let sync_scope_visibility = {
+        let general_group = general_group.clone();
+        let paths_group = paths_group.clone();
+        let record_format_row = record_format_row.clone();
+        let recordings_folder_row = recordings_folder_row.clone();
+        let mouse_shortcuts_row = mouse_shortcuts_row.clone();
+        move |is_global: bool| {
+            general_group.set_visible(is_global);
+            paths_group.set_visible(is_global);
+            record_format_row.set_visible(is_global);
+            recordings_folder_row.set_visible(is_global);
+            mouse_shortcuts_row.set_visible(is_global);
+        }
     };
 
-    let current_target: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+    // Dedicated single-device mode when opened straight from a phone row's gear button.
+    if let Some(serial) = initial_target.as_deref() {
+        let device_name = {
+            let st = state.borrow();
+            group_devices(&st.devices, &st.hw_serials)
+                .into_iter()
+                .find(|g| g.key == serial)
+                .map(|g| g.display_name)
+                .or_else(|| {
+                    st.settings
+                        .recent_devices
+                        .iter()
+                        .find(|d| {
+                            d.hardware_serial.as_deref() == Some(serial) || d.serial == serial
+                        })
+                        .map(|d| d.name.clone())
+                })
+                .unwrap_or_else(|| serial.to_string())
+        };
+        dialog.set_title(&device_name);
+        profile_group.set_title(serial);
+        profile_row.set_visible(false);
+    }
+    sync_scope_visibility(initial_target.is_none());
+
+    let sync_reset_btn = {
+        let state = state.clone();
+        let reset_btn = reset_profile_button.clone();
+        let current_target = current_target.clone();
+        let dirty = dirty.clone();
+        move || {
+            let show = match current_target.borrow().as_deref() {
+                Some(serial) => {
+                    dirty.get() || state.borrow().settings.device_profiles.contains_key(serial)
+                }
+                None => false,
+            };
+            reset_btn.set_visible(show);
+        }
+    };
+
+    let sync_target_labels = {
+        let state = state.clone();
+        let profile_row = profile_row.clone();
+        let targets = targets.clone();
+        let loading = loading.clone();
+        move |selected_idx: u32| {
+            let st = state.borrow();
+            let (keys, labels) = build_profile_targets(&st.settings, &st.devices, &st.hw_serials);
+            if keys == *targets {
+                let was_loading = loading.replace(true);
+                let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+                profile_row.set_model(Some(&gtk4::StringList::new(&refs)));
+                profile_row.set_selected(selected_idx);
+                loading.set(was_loading);
+            }
+        }
+    };
 
     let initial_lang = {
         let st = state.borrow();
@@ -2741,41 +3157,173 @@ fn open_preferences_dialog(
         mouse_shortcuts_row.set_active(st.settings.mouse_shortcuts);
         server_path_row.set_text(&st.settings.scrcpy_server_path);
         adb_path_row.set_text(&st.settings.adb_path);
-        widgets.load(&st.settings.global_profile());
+        profile_row.set_selected(initial_idx as u32);
+        let prof = match &initial_target {
+            Some(serial) => st.settings.effective_profile(serial),
+            None => st.settings.global_profile(),
+        };
+        edited_camera.set(prof.camera);
+        widgets.load(&prof);
+        let preset_idx = match &initial_target {
+            Some(_) => 0,
+            None => (st.settings.active_preset.index() + 1) as u32,
+        };
+        profile_preset_row.set_selected(preset_idx);
         st.settings.language
     };
+    loading.set(false);
+    sync_reset_btn();
 
-    // Switch active profile cleanly when user changes "Apply to".
+    // Mark profile dirty when the user actually edits a setting.
+    {
+        let loading = loading.clone();
+        let dirty = dirty.clone();
+        let preset_row = profile_preset_row.clone();
+        let sync_reset_btn = sync_reset_btn.clone();
+        let on_change = Rc::new(move || {
+            if loading.get() {
+                return;
+            }
+            dirty.set(true);
+            let was = loading.replace(true);
+            preset_row.set_selected(0);
+            loading.set(was);
+            sync_reset_btn();
+        });
+        widgets.connect_changed(on_change);
+    }
+
+    // Apply a preset directly to the currently selected device or global defaults.
+    {
+        let loading = loading.clone();
+        let dirty = dirty.clone();
+        let widgets = widgets.clone();
+        let edited_camera = edited_camera.clone();
+        let sync_reset_btn = sync_reset_btn.clone();
+        profile_preset_row.connect_selected_notify(move |row| {
+            if loading.get() {
+                return;
+            }
+            let sel = row.selected() as usize;
+            if sel == 0 {
+                return;
+            }
+            let Some(&preset) = Preset::all().get(sel - 1) else {
+                return;
+            };
+            let mut prof = widgets.read(edited_camera.get());
+            preset.apply_to_profile(&mut prof);
+            edited_camera.set(prof.camera);
+            let was = loading.replace(true);
+            widgets.load(&prof);
+            loading.set(was);
+            dirty.set(true);
+            sync_reset_btn();
+        });
+    }
+
+    // Reset the selected device back to global default settings.
+    {
+        let state = state.clone();
+        let current_target = current_target.clone();
+        let loading = loading.clone();
+        let dirty = dirty.clone();
+        let edited_camera = edited_camera.clone();
+        let widgets = widgets.clone();
+        let profile_row = profile_row.clone();
+        let profile_preset_row = profile_preset_row.clone();
+        let sync_reset_btn = sync_reset_btn.clone();
+        let sync_target_labels = sync_target_labels.clone();
+        let dialog_weak = dialog.downgrade();
+        reset_profile_button.connect_clicked(move |_| {
+            let Some(serial) = current_target.borrow().clone() else {
+                return;
+            };
+            let global = {
+                let mut st = state.borrow_mut();
+                st.settings.device_profiles.remove(&serial);
+                st.settings.save();
+                st.settings.global_profile()
+            };
+            dirty.set(false);
+            edited_camera.set(global.camera);
+            let was = loading.replace(true);
+            widgets.load(&global);
+            profile_preset_row.set_selected(0);
+            loading.set(was);
+            sync_target_labels(profile_row.selected());
+            sync_reset_btn();
+            if let Some(dlg) = dialog_weak.upgrade() {
+                dlg.add_toast(
+                    adw::Toast::builder()
+                        .title(tr("Reset to default", "Сброшено к общим настройкам"))
+                        .timeout(3)
+                        .build(),
+                );
+            }
+        });
+    }
+
+    // Switch active profile cleanly when user changes "Device".
     {
         let state = state.clone();
         let targets = targets.clone();
         let current_target = current_target.clone();
         let widgets = widgets.clone();
+        let loading = loading.clone();
+        let dirty = dirty.clone();
+        let edited_camera = edited_camera.clone();
+        let profile_preset_row = profile_preset_row.clone();
+        let sync_reset_btn = sync_reset_btn.clone();
+        let sync_target_labels = sync_target_labels.clone();
+        let sync_scope_visibility = sync_scope_visibility.clone();
         profile_row.connect_selected_notify(move |row| {
-            let mut st = state.borrow_mut();
-            let prev = current_target.borrow().clone();
-            let cam = match &prev {
-                Some(serial) => st.settings.effective_profile(serial).camera,
-                None => st.settings.camera,
-            };
-            let edited = widgets.read(cam);
-            match prev {
-                Some(serial) => {
-                    st.settings.device_profiles.insert(serial, edited);
-                }
-                None => st.settings.apply_global_profile(edited),
+            if loading.get() {
+                return;
             }
+            let selected_idx = row.selected();
+            let mut saved_prev = false;
+            let next = targets.get(selected_idx as usize).cloned().unwrap_or(None);
 
-            let next = targets
-                .get(row.selected() as usize)
-                .cloned()
-                .unwrap_or(None);
-            let next_profile = match &next {
-                Some(serial) => st.settings.effective_profile(serial),
-                None => st.settings.global_profile(),
+            let (next_profile, global_preset_idx) = {
+                let mut st = state.borrow_mut();
+                if dirty.get() {
+                    let prev = current_target.borrow().clone();
+                    let edited = widgets.read(edited_camera.get());
+                    match prev {
+                        Some(serial) => {
+                            st.settings.device_profiles.insert(serial, edited);
+                            saved_prev = true;
+                        }
+                        None => st.settings.apply_global_profile(edited),
+                    }
+                    st.settings.save();
+                }
+
+                let np = match &next {
+                    Some(serial) => st.settings.effective_profile(serial),
+                    None => st.settings.global_profile(),
+                };
+                let p_idx = match &next {
+                    Some(_) => 0,
+                    None => (st.settings.active_preset.index() + 1) as u32,
+                };
+                (np, p_idx)
             };
+
+            let is_global = next.is_none();
             *current_target.borrow_mut() = next;
+            dirty.set(false);
+            edited_camera.set(next_profile.camera);
+            let was = loading.replace(true);
             widgets.load(&next_profile);
+            profile_preset_row.set_selected(global_preset_idx);
+            sync_scope_visibility(is_global);
+            loading.set(was);
+            if saved_prev {
+                sync_target_labels(selected_idx);
+            }
+            sync_reset_btn();
         });
     }
 
@@ -2787,17 +3335,15 @@ fn open_preferences_dialog(
         st.settings.mouse_shortcuts = mouse_shortcuts_row.is_active();
         i18n::set(new_lang);
 
-        let target = current_target.borrow().clone();
-        let cam = match &target {
-            Some(serial) => st.settings.effective_profile(serial).camera,
-            None => st.settings.camera,
-        };
-        let edited = widgets.read(cam);
-        match target {
-            Some(serial) => {
-                st.settings.device_profiles.insert(serial, edited);
+        if dirty.get() {
+            let target = current_target.borrow().clone();
+            let edited = widgets.read(edited_camera.get());
+            match target {
+                Some(serial) => {
+                    st.settings.device_profiles.insert(serial, edited);
+                }
+                None => st.settings.apply_global_profile(edited),
             }
-            None => st.settings.apply_global_profile(edited),
         }
 
         let server_path = server_path_row.text().trim().to_string();

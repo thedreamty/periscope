@@ -83,31 +83,30 @@ Adw.ToolbarView devices_view {
           }
         }
 
-        Adw.PreferencesGroup usb_group {
+        Adw.PreferencesGroup devices_group {
           visible: false;
-          title: "USB";
+          title: "Devices";
 
           [header-suffix]
-          Label usb_count_label {
-            styles ["dim-label", "caption"]
+          Box {
+            spacing: 10;
+            valign: center;
+
+            Label devices_count_label {
+              styles ["dim-label", "caption"]
+            }
+
+            Button wireless_button {
+              tooltip-text: "Connect over Wi-Fi";
+              styles ["pill"]
+              child: Adw.ButtonContent {
+                icon-name: "list-add-symbolic";
+                label: "Wi-Fi";
+              };
+            }
           }
 
-          ListBox usb_list {
-            selection-mode: none;
-            styles ["boxed-list"]
-          }
-        }
-
-        Adw.PreferencesGroup wireless_group {
-          visible: false;
-          title: "Wi-Fi";
-
-          [header-suffix]
-          Label wireless_count_label {
-            styles ["dim-label", "caption"]
-          }
-
-          ListBox wireless_list {
+          ListBox devices_list {
             selection-mode: none;
             styles ["boxed-list"]
           }
@@ -124,9 +123,17 @@ Adw.ToolbarView devices_view {
               halign: center;
               spacing: 10;
 
+              Button guide_wifi_button {
+                styles ["pill", "suggested-action"]
+                child: Adw.ButtonContent {
+                  icon-name: "list-add-symbolic";
+                  label: "Wi-Fi";
+                };
+              }
+
               Button guide_refresh_button {
                 label: "Refresh";
-                styles ["pill", "suggested-action"]
+                styles ["pill"]
               }
 
               Button guide_restart_adb_button {
@@ -137,62 +144,15 @@ Adw.ToolbarView devices_view {
           }
         }
 
-        Adw.PreferencesGroup wifi_hub_group {
-          title: "Wi-Fi";
-
-          Adw.ComboRow inline_tcpip_device_row {
-            visible: false;
-            title: "Device";
-          }
-
-          Adw.SpinRow inline_tcpip_port_row {
-            title: "Port";
-            adjustment: Adjustment {
-              lower: 1024;
-              upper: 65535;
-              step-increment: 1;
-              page-increment: 100;
-              value: 5555;
-            };
-          }
-
-          Adw.EntryRow inline_tcpip_ip_row {
-            title: "IP";
-            text: "";
-          }
-
-          Adw.ActionRow inline_tcpip_action_row {
-            title: "TCP/IP";
-
-            [suffix]
-            Box {
-              spacing: 8;
-              valign: center;
-
-              Button wireless_button {
-                label: "IP / Code…";
-                styles ["pill"]
-              }
-
-              Button inline_tcpip_enable_button {
-                label: "Open Port";
-                sensitive: false;
-                styles ["suggested-action", "pill"]
-              }
-            }
-          }
-        }
-
         Adw.PreferencesGroup presets_group {
           title: "Presets";
 
-          FlowBox presets_box {
-            selection-mode: none;
-            column-spacing: 8;
-            row-spacing: 8;
-            max-children-per-line: 5;
-            min-children-per-line: 2;
-            homogeneous: false;
+          Grid presets_box {
+            column-spacing: 10;
+            row-spacing: 10;
+            column-homogeneous: true;
+            row-homogeneous: true;
+            hexpand: true;
           }
         }
       };

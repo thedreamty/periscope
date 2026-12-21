@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.5 — 2026-12-21
+
+- **One phone, one row** — Periscope now merges duplicate USB and Wi-Fi entries for the same phone into a single row, with a `USB | Wi-Fi` toggle whenever both are available.
+- **Cleaner Wi-Fi setup** — replaced the extra inline Wi-Fi form with a single Wi-Fi button (with a proper `+` icon) opening a clean two-tab dialog (**QR / Code** and **Via USB**).
+- **Instant Wi-Fi reconnect** — disconnecting Wi-Fi now offers a **Reconnect** button right in the notification, and nearby wireless phones appear inside the Wi-Fi dialog for one-click connecting.
+- **Dedicated per-phone settings** — clicking the gear icon next to a phone opens only that phone's settings (preset, reset, video, display, audio/control) without app-wide options in the way.
+- **Better preset cards** — switched to a clean `2×3` card grid aligned with the Devices list, showing icons, short parameter hints, and a checkmark on the active preset.
+
 ## v0.1.4 — 2026-12-21
 
 - **One-click app updates** — when running the AppImage, Periscope can now download, verify, replace itself, and restart right from the notification or Preferences (no more manual downloading).

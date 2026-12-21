@@ -55,6 +55,12 @@
   <url type="vcs-browser">https://github.com/thedreamty/periscope</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.5" date="2026-12-21">
+      <url type="details">https://github.com/thedreamty/periscope/releases/tag/v0.1.5</url>
+      <description>
+        <p>Merged duplicate USB and Wi-Fi entries into one row per phone, simplified Wi-Fi setup with a two-tab dialog and instant reconnect, added dedicated per-phone settings, and refreshed the preset selector into a clean 2x3 card grid.</p>
+      </description>
+    </release>
     <release version="0.1.4" date="2026-12-21">
       <url type="details">https://github.com/thedreamty/periscope/releases/tag/v0.1.4</url>
       <description>
